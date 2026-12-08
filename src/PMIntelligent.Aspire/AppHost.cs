@@ -19,7 +19,7 @@ var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak", "26
 
 if (!browserTest)
 {
-    _ = postgres.WithDataVolume();
+    _ = postgres.WithDataVolume("pm-intelligent-catalog");
     _ = keycloak.WithVolume("pm-keycloak-data", "/opt/keycloak/data");
 }
 
