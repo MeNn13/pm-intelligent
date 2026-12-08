@@ -1,0 +1,23 @@
+{
+  "runtime": "Net100",
+  "documentGenerator": {
+    "fromDocument": {
+      "url": "openapi.json"
+    }
+  },
+  "codeGenerators": {
+    "openApiToCSharpClient": {
+      "output": "../src/PMIntelligent.API/Contracts/ApiContracts.g.cs",
+      "namespace": "PMIntelligent.API.Contracts",
+      "generateClientClasses": false,
+      "generateDtoTypes": true,
+      "generateExceptionClasses": false,
+      "generateJsonMethods": false,
+      "jsonLibrary": "SystemTextJson",
+      "generateNullableReferenceTypes": true,
+      "generateOptionalPropertiesAsNullable": true,
+      "useRequiredKeyword": true,
+      "newLineBehavior": "LF"
+    }
+  }
+}

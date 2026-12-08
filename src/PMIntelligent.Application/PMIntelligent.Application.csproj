@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../PMIntelligent.Domain/PMIntelligent.Domain.csproj" />
+  </ItemGroup>
+</Project>

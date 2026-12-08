@@ -1,0 +1,102 @@
+min_version = "2026.10.0"
+
+[settings]
+idiomatic_version_file_enable_tools = ["dotnet"]
+
+[tools]
+node = "24.22.1"
+hk = "2.15.0"
+betterleaks = "1.10.1"
+rumdl = "0.3.0"
+"github:lycheeverse/lychee" = "0.24.2"
+jactionlint = "2.3.0"
+shellcheck = "0.11.0"
+osv-scanner = "2.7.0"
+vacuum = "0.35.4"
+"github:oasdiff/oasdiff" = "1.34.1"
+python = "3.13.11"
+uv = "0.9.26"
+"pypi:diff-cover" = "12.0.0"
+
+[env]
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+DOTNET_NOLOGO = "1"
+
+[tasks.setup]
+description = "Install dependencies, Chromium, and Git hooks"
+depends = ["install:dotnet", "install:browser"]
+run = "hk install"
+
+[tasks."install:dotnet"]
+hide = true
+run = "dotnet tool restore"
+
+[tasks."install:web"]
+hide = true
+run = "npm ci --no-audit"
+
+[tasks."install:browser"]
+hide = true
+depends = ["install:web"]
+run = "node scripts/quality.mjs browser"
+
+[tasks.generate]
+description = "Regenerate the C# DTOs and TypeScript client from OpenAPI"
+depends = ["install:dotnet"]
+run = "npm run generate"
+
+[tasks.check]
+description = "Run all quality gates"
+depends = ["check:api", "check:web", "check:docs", "check:workflows", "check:secrets", "audit:npm"]
+
+[tasks."check:generated"]
+description = "Verify committed outputs match a fresh API regeneration"
+depends = ["install:dotnet", "install:web"]
+run = "node scripts/quality.mjs generated"
+
+[tasks."check:api"]
+description = "Check OpenAPI, build and test .NET, and enforce 80% changed-line coverage"
+depends = ["check:generated"]
+run = [
+  "vacuum lint --no-update-check --remote=false --details contract/openapi.json",
+  "node scripts/quality.mjs breaking",
+  "dotnet restore src/PMIntelligent.slnx -p:NuGetAudit=true -p:NuGetAuditMode=all",
+  "dotnet build src/PMIntelligent.slnx --no-restore -c Release",
+  "dotnet format src/PMIntelligent.slnx --verify-no-changes --no-restore",
+  "node scripts/quality.mjs coverage",
+]
+
+[tasks."check:web"]
+description = "Lint, type-check, test, build and audit accessibility of the React app"
+depends = ["check:generated", "install:browser"]
+run = [
+  "npm run check:web",
+  "npm run test:a11y --workspace @pm-intelligent/webapp",
+]
+
+[tasks."check:docs"]
+description = "Lint Markdown and check its links"
+run = ["rumdl check .", 'lychee --offline "**/*.md"']
+
+[tasks."check:workflows"]
+description = "Lint GitHub Actions workflows"
+run = "jactionlint --strict-exit"
+
+[tasks."check:secrets"]
+description = "Scan repository history and the Git index for secrets"
+run = [
+  "betterleaks git --log-opts=--all --redact --no-banner",
+  "betterleaks git --staged --redact --no-banner",
+]
+
+[tasks."check:vulnerabilities"]
+description = "Scan npm and NuGet dependencies for known vulnerabilities"
+depends = ["audit:npm", "audit:nuget"]
+
+[tasks."audit:npm"]
+hide = true
+run = "osv-scanner scan source --lockfile package-lock.json"
+
+[tasks."audit:nuget"]
+hide = true
+run = 'dotnet restore src/PMIntelligent.slnx --force-evaluate -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905'

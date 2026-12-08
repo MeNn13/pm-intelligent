@@ -1,0 +1,29 @@
+amends "hk:/Config.pkl"
+
+hooks {
+  ["pre-commit"] {
+    fix = false
+    stash = "git"
+    steps {
+      ["secrets"] {
+        check = "mise exec -- betterleaks git --staged --redact --no-banner"
+      }
+      ["markdown"] {
+        glob = "**/*.md"
+        exclude = List(".agents/skills/**")
+        check = "mise exec -- rumdl check -- {{files}}"
+      }
+      ["workflows"] {
+        glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml")
+        check = "mise exec -- jactionlint --strict-exit -- {{files}}"
+      }
+    }
+  }
+  ["pre-push"] {
+    steps {
+      ["quality"] {
+        check = "mise run check"
+      }
+    }
+  }
+}

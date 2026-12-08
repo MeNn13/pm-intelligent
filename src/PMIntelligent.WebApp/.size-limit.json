@@ -1,0 +1,7 @@
+[
+  {
+    "name": "Initial JavaScript",
+    "path": "dist/assets/*.js",
+    "limit": "69875 B"
+  }
+]

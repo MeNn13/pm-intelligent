@@ -1,0 +1,4 @@
+exclude_path = [
+  '(^|[\\/])\.agents[\\/]skills([\\/]|$)',
+  '(^|[\\/])(node_modules|artifacts|bin|obj)([\\/]|$)',
+]

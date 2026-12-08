@@ -97,3 +97,8 @@ x86/
 
 # Built Visual Studio Code Extensions
 *.vsix
+
+# JavaScript dependencies and local linter cache
+node_modules/
+.rumdl_cache/
+.npm-cache/

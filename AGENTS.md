@@ -1,13 +1,24 @@
+# PM Intelligent
+
 ## Agent skills
 
 ### Issue tracker
 
-Задачи и спецификации проекта ведём в GitHub Issues. См. `docs/agents/issue-tracker.md`.
+Задачи и спецификации проекта ведём в GitHub Issues. См.
+`docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Для разбора задач используем пять стандартных меток. См. `docs/agents/triage-labels.md`.
+Для разбора задач используем пять стандартных меток. См.
+`docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-У проекта один предметный контекст. Словарь хранится в `GLOSSARY.md`, архитектурные решения — в `docs/adr/`. См. `docs/agents/domain.md`.
+У проекта один предметный контекст. Словарь хранится в `GLOSSARY.md`,
+архитектурные решения — в `docs/adr/`. См. `docs/agents/domain.md`.
+
+### Проверки
+
+При изменении HTTP-контракта редактируй TypeSpec, запускай `mise run generate`
+и включай в коммит OpenAPI, клиент WebApp и серверные DTO. Перед отправкой
+изменений выполни `mise run check`.
