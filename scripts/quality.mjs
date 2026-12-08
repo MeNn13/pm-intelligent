@@ -56,6 +56,26 @@ function installBrowser() {
   command(process.execPath, args);
 }
 
+function checkCommits() {
+  const head = process.env.QUALITY_HEAD_REF || 'HEAD';
+  const args = ['--run', 'commitlint', '--'];
+  const range = /^0+$/.test(process.env.QUALITY_BASE_REF ?? '') ? head : `${baseCommit()}..${head}`;
+  // Read parent hashes as well as messages so only real merges get the GitHub exception.
+  const history = git(['log', '-z', '--format=%P%n%B', '--end-of-options', range, '--']);
+  for (const record of history.split('\0').filter(Boolean)) {
+    const separator = record.indexOf('\n');
+    const parents = record.slice(0, separator).split(' ');
+    const message = record.slice(separator + 1);
+    if (parents.length === 2 && /^Merge pull request #[1-9]\d* from \S+\/\S+(?:\r?\n|$)/.test(message)) {
+      continue;
+    }
+    command(process.execPath, args, { input: message });
+  }
+  if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
+    command(process.execPath, args, { input: process.env.QUALITY_PR_TITLE + '\n' });
+  }
+}
+
 function checkGenerated() {
   // Keep the staging directory below the repository so the generators can resolve the installed npm dependencies.
   mkdirSync('artifacts', { recursive: true });
@@ -139,6 +159,7 @@ function checkCoverage() {
 }
 
 const checks = {
+  commits: checkCommits,
   browser: installBrowser,
   generated: checkGenerated,
   breaking: checkBreakingChanges,
@@ -148,7 +169,7 @@ const checks = {
 try {
   const check = checks[process.argv[2]];
   if (typeof check !== 'function' || !Object.hasOwn(checks, process.argv[2])) {
-    throw new Error('Expected browser, generated, breaking, or coverage');
+    throw new Error('Expected browser, commits, generated, breaking, or coverage');
   }
   check();
 } catch (error) {

@@ -1,6 +1,13 @@
 amends "hk:/Config.pkl"
 
 hooks {
+  ["commit-msg"] {
+    steps {
+      ["commitlint"] {
+        check = #"mise exec -- npm run --silent commitlint -- --edit "{{commit_msg_file}}""#
+      }
+    }
+  }
   ["pre-commit"] {
     fix = false
     stash = "git"
