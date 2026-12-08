@@ -1,0 +1,21 @@
+{
+  "name": "pm-intelligent",
+  "private": true,
+  "workspaces": [
+    "src/PMIntelligent.WebApp"
+  ],
+  "scripts": {
+    "generate": "tsp compile contract && orval --config contract/orval.config.ts && dotnet tool run nswag run contract/nswag.json && node contract/normalize-csharp.mjs",
+    "check:web": "npm run check --workspace @pm-intelligent/webapp"
+  },
+  "devDependencies": {
+    "@typespec/compiler": "1.18.1",
+    "@typespec/http": "1.18.0",
+    "@typespec/openapi": "1.18.0",
+    "@typespec/openapi3": "1.18.0",
+    "orval": "8.52.0"
+  },
+  "engines": {
+    "node": "^24.15.0"
+  }
+}

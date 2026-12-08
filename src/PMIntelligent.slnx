@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="../tests/PMIntelligent.API.Tests/PMIntelligent.API.Tests.csproj" />
+    <Project Path="../tests/PMIntelligent.Aspire.Tests/PMIntelligent.Aspire.Tests.csproj" />
+  </Folder>
+  <Project Path="PMIntelligent.API/PMIntelligent.API.csproj" />
+  <Project Path="PMIntelligent.Application/PMIntelligent.Application.csproj" />
+  <Project Path="PMIntelligent.Aspire/PMIntelligent.Aspire.csproj" />
+  <Project Path="PMIntelligent.Domain/PMIntelligent.Domain.csproj" />
+  <Project Path="PMIntelligent.Infrastructure/PMIntelligent.Infrastructure.csproj" />
+</Solution>
