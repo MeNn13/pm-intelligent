@@ -49,8 +49,8 @@ Aspire. Доступность API можно проверить запросо�
 
 ## Контракт API
 
-Описание HTTP API хранится в [contract](contract/). После изменения TypeSpec
-выполните `mise run generate`. Включите в коммит исходник, OpenAPI,
+Описание HTTP API хранится в [main.tsp](contract/main.tsp). После изменения
+TypeSpec выполните `mise run generate`. Включите в коммит исходник, OpenAPI,
 TypeScript-клиент Orval и серверные DTO. CI повторяет генерацию и проверяет
 совпадение результатов, а также совместимость с контрактом базовой ветки.
 

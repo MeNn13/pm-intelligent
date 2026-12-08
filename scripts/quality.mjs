@@ -5,14 +5,15 @@ import { join } from 'node:path';
 
 const solution = 'src/PMIntelligent.slnx';
 const spec = 'contract/openapi.json';
+const generatedDtos = 'src/PMIntelligent.API/Contracts/ApiContracts.g.cs';
 const generated = [
   spec,
-  'src/PMIntelligent.API/Contracts/ApiContracts.g.cs',
+  generatedDtos,
   'src/PMIntelligent.WebApp/src/api/generated',
 ];
 const executableCs = [
   ':(glob)src/**/*.cs',
-  ':(exclude,glob)src/**/*.g.cs',
+  `:(exclude,literal)${generatedDtos}`,
 ];
 
 function command(program, args, { capture = false, accept = [0], input } = {}) {
@@ -56,6 +57,7 @@ function installBrowser() {
 
 function checkGenerated() {
   const temporary = mkdtempSync(join(tmpdir(), 'pm-generated-'));
+  let removeSnapshot = true;
   try {
     for (const path of generated) {
       if (existsSync(path)) {
@@ -64,29 +66,51 @@ function checkGenerated() {
     }
 
     try {
+      for (const path of generated) {
+        rmSync(path, { recursive: true, force: true });
+      }
       command(process.execPath, ['--run', 'generate']);
+      const regenerated = generated.filter((path) => {
+        const snapshot = join(temporary, path);
+        if (!existsSync(path)) {
+          throw new Error(`The generator did not recreate ${path}`);
+        }
+        if (!existsSync(snapshot)) {
+          return true;
+        }
+        return Boolean(git(['diff', '--no-index', '--name-only', '--', snapshot, path], { accept: [0, 1] }));
+      });
       const changed = git(['diff', '--name-status', '--', ...generated]);
       const untracked = git(['ls-files', '--others', '--', ...generated]);
-      if (changed || untracked) {
-        process.stderr.write(changed + untracked);
-        throw new Error('Generated files differ from the Git index. Run mise run generate, then stage the outputs.');
-      }
-      for (const path of generated) {
-        if (!existsSync(path)) {
-          throw new Error(`The generator did not produce ${path}`);
+      if (regenerated.length || changed || untracked) {
+        for (const path of regenerated) {
+          console.error(`Regeneration changed ${path}`);
         }
+        process.stderr.write(changed + untracked);
+        throw new Error('Generated files have drifted. Run mise run generate, then stage the outputs.');
       }
     } finally {
+      const failures = [];
       for (const path of generated) {
         const snapshot = join(temporary, path);
-        rmSync(path, { recursive: true, force: true });
-        if (existsSync(snapshot)) {
-          cpSync(snapshot, path, { recursive: true });
+        try {
+          rmSync(path, { recursive: true, force: true });
+          if (existsSync(snapshot)) {
+            cpSync(snapshot, path, { recursive: true });
+          }
+        } catch (error) {
+          failures.push(`${path}: ${error.message}`);
         }
+      }
+      if (failures.length) {
+        removeSnapshot = false;
+        throw new Error(`Could not restore generated files. Backups remain in ${temporary}\n${failures.join('\n')}`);
       }
     }
   } finally {
-    rmSync(temporary, { recursive: true, force: true });
+    if (removeSnapshot) {
+      rmSync(temporary, { recursive: true, force: true });
+    }
   }
 }
 
@@ -127,7 +151,7 @@ function checkCoverage() {
   try {
     const diffFile = join(temporary, 'changes.diff');
     writeFileSync(diffFile, diff, 'utf8');
-    command('diff-cover', [...reports, '--diff-file', diffFile, '--fail-under', '80']);
+    command('diff-cover', [...reports, '--compare-branch', base, '--diff-file', diffFile, '--fail-under', '80']);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }

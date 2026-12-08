@@ -33,6 +33,8 @@ run = "dotnet tool restore"
 
 [tasks."install:web"]
 hide = true
+sources = ["package.json", "package-lock.json", "src/PMIntelligent.WebApp/package.json"]
+outputs = ["node_modules/.package-lock.json"]
 run = "npm ci --no-audit"
 
 [tasks."install:browser"]
@@ -56,11 +58,10 @@ run = "node scripts/quality.mjs generated"
 
 [tasks."check:api"]
 description = "Check OpenAPI, build and test .NET, and enforce 80% changed-line coverage"
-depends = ["check:generated"]
+depends = ["check:generated", "audit:nuget"]
 run = [
   "vacuum lint --no-update-check --remote=false --no-banner --details contract/openapi.json",
   "node scripts/quality.mjs breaking",
-  "dotnet restore src/PMIntelligent.slnx --force-evaluate -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905",
   "dotnet build src/PMIntelligent.slnx --no-restore -c Release",
   "dotnet format src/PMIntelligent.slnx --verify-no-changes --no-restore",
   "node scripts/quality.mjs coverage",
