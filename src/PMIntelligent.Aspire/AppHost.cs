@@ -31,6 +31,7 @@ var api = builder.AddProject<Projects.PMIntelligent_API>("api")
     .WithHttpHealthCheck("/health");
 
 _ = builder.AddViteApp("webapp", "../PMIntelligent.WebApp")
+    .WithEnvironment("TEST_ASPIRE", browserTest ? "1" : "0")
     .WithNpm(install: false)
     .WithEndpoint("http", endpoint => endpoint.Port = webPort)
     .WithReference(api)
