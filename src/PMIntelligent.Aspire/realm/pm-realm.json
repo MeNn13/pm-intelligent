@@ -1,0 +1,13 @@
+{
+  "realm": "pm",
+  "enabled": true,
+  "registrationAllowed": true,
+  "clients": [{
+    "clientId": "pm-web",
+    "publicClient": true,
+    "standardFlowEnabled": true,
+    "directAccessGrantsEnabled": false,
+    "redirectUris": ["http://localhost:5173/auth/callback"],
+    "attributes": {"pkce.code.challenge.method": "S256"}
+  }]
+}

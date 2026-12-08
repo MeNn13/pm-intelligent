@@ -44,8 +44,18 @@ mise run setup
 mise exec -- dotnet run --project src/PMIntelligent.Aspire
 ```
 
-Aspire запускает API и WebApp. Откройте веб-интерфейс по адресу из панели
-Aspire. Доступность API можно проверить запросом `GET /health`.
+Для запуска нужен Docker. Aspire поднимает PostgreSQL, локальный Keycloak, API
+и WebApp. Откройте `http://localhost:5173`, выберите «Войти через Keycloak» и
+зарегистрируйтесь в локальном realm `pm`. При первом входе каталог пуст.
+Данные сотрудников и продуктов сохраняются в томе PostgreSQL. Перезапуск API
+завершает браузерные сессии.
+
+Для корпоративного Keycloak настройте в API `Oidc__Authority`, `Oidc__ClientId`
+и, для конфиденциального клиента, `Oidc__ClientSecret`. Зарегистрируйте в
+Keycloak точный HTTPS-адрес WebApp с путём `/auth/callback`. Маршруты `/auth`
+и `/api` должны вести к API на том же origin. При отдельном развёртывании
+примените [схему каталога](src/PMIntelligent.Aspire/database/001-catalog.sql)
+к базе, указанной в `ConnectionStrings__catalog`.
 
 ## Контракт API
 

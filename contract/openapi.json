@@ -7,11 +7,73 @@
   },
   "tags": [
     {
+      "name": "Catalog",
+      "description": "Employee product catalog"
+    },
+    {
       "name": "Health",
       "description": "API process health checks"
     }
   ],
   "paths": {
+    "/api/products": {
+      "get": {
+        "operationId": "listProducts",
+        "summary": "List available products",
+        "description": "Returns products for which the signed-in employee has a membership.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogProduct"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/auth/login": {
+      "get": {
+        "operationId": "login",
+        "summary": "Start employee sign-in",
+        "description": "Redirects the browser to the corporate OpenID Connect provider.",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redirection",
+            "headers": {
+              "location": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "getHealth",
@@ -41,6 +103,26 @@
   },
   "components": {
     "schemas": {
+      "CatalogProduct": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Product identifier.",
+            "example": "e038939c-7115-4430-b224-494077193246"
+          },
+          "name": {
+            "type": "string",
+            "description": "Product name.",
+            "example": "PM Intelligent"
+          }
+        },
+        "description": "A product available to the signed-in employee."
+      },
       "HealthResponse": {
         "type": "object",
         "required": [
@@ -57,6 +139,13 @@
         "example": {
           "status": "ok"
         }
+      }
+    },
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "pm.session"
       }
     }
   },
