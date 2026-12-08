@@ -56,6 +56,16 @@ function installBrowser() {
   command(process.execPath, args);
 }
 
+function checkCommits() {
+  const head = process.env.QUALITY_HEAD_REF || 'HEAD';
+  const args = ['--run', 'commitlint', '--'];
+  const range = /^0+$/.test(process.env.QUALITY_BASE_REF ?? '') ? [] : ['--from', baseCommit()];
+  command(process.execPath, [...args, ...range, '--to', head]);
+  if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
+    command(process.execPath, args, { input: process.env.QUALITY_PR_TITLE + '\n' });
+  }
+}
+
 function checkGenerated() {
   // Keep the staging directory below the repository so the generators can resolve the installed npm dependencies.
   mkdirSync('artifacts', { recursive: true });
@@ -139,6 +149,7 @@ function checkCoverage() {
 }
 
 const checks = {
+  commits: checkCommits,
   browser: installBrowser,
   generated: checkGenerated,
   breaking: checkBreakingChanges,
@@ -148,7 +159,7 @@ const checks = {
 try {
   const check = checks[process.argv[2]];
   if (typeof check !== 'function' || !Object.hasOwn(checks, process.argv[2])) {
-    throw new Error('Expected browser, generated, breaking, or coverage');
+    throw new Error('Expected browser, commits, generated, breaking, or coverage');
   }
   check();
 } catch (error) {

@@ -3,6 +3,7 @@ name: Quality gates
 on:
   pull_request:
     branches: [master]
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [master]
   schedule:
@@ -24,6 +25,8 @@ jobs:
     timeout-minutes: 20
     env:
       QUALITY_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+      QUALITY_HEAD_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+      QUALITY_PR_TITLE: ${{ github.event.pull_request.title }}
       QUALITY_BROWSER_SYSTEM_DEPS: "1"
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2

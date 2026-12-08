@@ -49,7 +49,12 @@ run = "npm run generate"
 
 [tasks.check]
 description = "Run all quality gates"
-depends = ["check:api", "check:web", "check:docs", "check:workflows", "check:secrets", "audit:npm"]
+depends = ["check:api", "check:web", "check:docs", "check:workflows", "check:secrets", "audit:npm", "check:commits"]
+
+[tasks."check:commits"]
+description = "Lint new commit messages and the pull request title"
+depends = ["install:web"]
+run = "node scripts/quality.mjs commits"
 
 [tasks."check:generated"]
 description = "Verify committed outputs match a fresh API regeneration"
