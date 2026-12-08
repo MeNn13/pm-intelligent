@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const solution = 'src/PMIntelligent.slnx';
 const spec = 'contract/openapi.json';
@@ -16,8 +16,9 @@ const executableCs = [
   `:(exclude,literal)${generatedDtos}`,
 ];
 
-function command(program, args, { capture = false, accept = [0], input } = {}) {
+function command(program, args, { capture = false, accept = [0], input, cwd } = {}) {
   const result = spawnSync(program, args, {
+    cwd,
     encoding: 'utf8',
     input,
     maxBuffer: 32 * 1024 * 1024,
@@ -56,61 +57,41 @@ function installBrowser() {
 }
 
 function checkGenerated() {
-  const temporary = mkdtempSync(join(tmpdir(), 'pm-generated-'));
-  let removeSnapshot = true;
+  // Keep the staging directory below the repository so the generators can resolve the installed npm dependencies.
+  mkdirSync('artifacts', { recursive: true });
+  const temporary = mkdtempSync(join('artifacts', 'generate-'));
   try {
-    for (const path of generated) {
-      if (existsSync(path)) {
-        cpSync(path, join(temporary, path), { recursive: true });
-      }
+    cpSync('contract', join(temporary, 'contract'), {
+      recursive: true,
+      filter: (source) => resolve(source) !== resolve(spec),
+    });
+    for (const path of ['package.json', 'global.json', '.config/dotnet-tools.json']) {
+      const target = join(temporary, path);
+      mkdirSync(dirname(target), { recursive: true });
+      cpSync(path, target);
     }
-
-    try {
-      for (const path of generated) {
-        rmSync(path, { recursive: true, force: true });
+    command(process.execPath, ['--run', 'generate'], { cwd: temporary });
+    const regenerated = generated.filter((path) => {
+      const output = join(temporary, path);
+      if (!existsSync(output)) {
+        throw new Error(`The generator did not recreate ${path}`);
       }
-      command(process.execPath, ['--run', 'generate']);
-      const regenerated = generated.filter((path) => {
-        const snapshot = join(temporary, path);
-        if (!existsSync(path)) {
-          throw new Error(`The generator did not recreate ${path}`);
-        }
-        if (!existsSync(snapshot)) {
-          return true;
-        }
-        return Boolean(git(['diff', '--no-index', '--name-only', '--', snapshot, path], { accept: [0, 1] }));
-      });
-      const changed = git(['diff', '--name-status', '--', ...generated]);
-      const untracked = git(['ls-files', '--others', '--', ...generated]);
-      if (regenerated.length || changed || untracked) {
-        for (const path of regenerated) {
-          console.error(`Regeneration changed ${path}`);
-        }
-        process.stderr.write(changed + untracked);
-        throw new Error('Generated files have drifted. Run mise run generate, then stage the outputs.');
+      if (!existsSync(path)) {
+        return true;
       }
-    } finally {
-      const failures = [];
-      for (const path of generated) {
-        const snapshot = join(temporary, path);
-        try {
-          rmSync(path, { recursive: true, force: true });
-          if (existsSync(snapshot)) {
-            cpSync(snapshot, path, { recursive: true });
-          }
-        } catch (error) {
-          failures.push(`${path}: ${error.message}`);
-        }
+      return Boolean(git(['diff', '--no-index', '--name-only', '--', output, path], { accept: [0, 1] }));
+    });
+    const changed = git(['diff', '--name-status', '--', ...generated]);
+    const untracked = git(['ls-files', '--others', '--', ...generated]);
+    if (regenerated.length || changed || untracked) {
+      for (const path of regenerated) {
+        console.error(`Regeneration differs from ${path}`);
       }
-      if (failures.length) {
-        removeSnapshot = false;
-        throw new Error(`Could not restore generated files. Backups remain in ${temporary}\n${failures.join('\n')}`);
-      }
+      process.stderr.write(changed + untracked);
+      throw new Error('Generated files have drifted. Run mise run generate, then stage the outputs.');
     }
   } finally {
-    if (removeSnapshot) {
-      rmSync(temporary, { recursive: true, force: true });
-    }
+    rmSync(temporary, { recursive: true, force: true });
   }
 }
 

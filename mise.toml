@@ -44,7 +44,7 @@ run = "node scripts/quality.mjs browser"
 
 [tasks.generate]
 description = "Regenerate the C# DTOs and TypeScript client from OpenAPI"
-depends = ["install:dotnet"]
+depends = ["install:dotnet", "install:web"]
 run = "npm run generate"
 
 [tasks.check]
