@@ -30,7 +30,13 @@ var api = builder.AddProject<Projects.PMIntelligent_API>("api")
     .WaitFor(keycloak)
     .WithHttpHealthCheck("/health");
 
+if (browserTest)
+{
+    _ = api.WithEndpoint("http", endpoint => endpoint.Port = null);
+}
+
 _ = builder.AddViteApp("webapp", "../PMIntelligent.WebApp")
+    .WithEnvironment("PM_API_ORIGIN", api.GetEndpoint("http"))
     .WithEnvironment("TEST_ASPIRE", browserTest ? "1" : "0")
     .WithNpm(install: false)
     .WithEndpoint("http", endpoint => endpoint.Port = webPort)
