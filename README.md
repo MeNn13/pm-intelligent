@@ -34,18 +34,17 @@ GitLab. Целевой пользовательский сценарий выг�
 
 ## Установка и запуск
 
-Установите [mise](https://mise.jdx.dev/getting-started.html), клонируйте
-репозиторий и выполните из его корня:
+Для локальной разработки нужны [mise](https://mise.jdx.dev/getting-started.html)
+и Docker Desktop либо запущенный Docker Engine. При первом запуске из нового
+клона подтвердите доверие к конфигурации командой `mise trust`. Запуск из корня:
 
 ```sh
-mise trust
-mise install
-mise run setup
-mise exec -- dotnet run --project src/PMIntelligent.Aspire
+mise run dev
 ```
 
-Для запуска нужен Docker. Aspire поднимает PostgreSQL, локальный Keycloak, API
-и WebApp. Откройте `http://localhost:5173`, выберите «Войти через Keycloak» и
+Команда устанавливает зависимости WebApp и при необходимости запускает Docker
+Desktop. Aspire поднимает PostgreSQL, локальный Keycloak, API и WebApp.
+Откройте `http://localhost:5173`, выберите «Войти через Keycloak» и
 зарегистрируйтесь в локальном realm `pm`. При первом входе каталог пуст.
 Данные сотрудников и продуктов сохраняются в томе PostgreSQL. Перезапуск API
 завершает браузерные сессии. Команда `mise run check:aspire` поднимает отдельный
