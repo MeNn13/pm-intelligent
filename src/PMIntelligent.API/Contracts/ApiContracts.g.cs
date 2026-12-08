@@ -26,12 +26,18 @@ namespace PMIntelligent.API.Contracts
 {
     using System = global::System;
 
-    
 
+
+    /// <summary>
+    /// Result of the API process health check.
+    /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class HealthResponse
     {
 
+        /// <summary>
+        /// Current API process status.
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("status")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         public required string Status { get; set; }
