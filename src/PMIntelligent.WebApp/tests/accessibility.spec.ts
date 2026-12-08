@@ -19,6 +19,6 @@ test("employee can navigate the empty catalog by keyboard", async ({ page }) => 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Все продукты" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Все продукты" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Все продукты" })).toBeFocused();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

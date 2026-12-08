@@ -2,7 +2,7 @@
   "openapi": "3.0.0",
   "info": {
     "title": "PM Intelligent API",
-    "description": "HTTP API for PM Intelligent. The health endpoint reports whether the API process is responsive.",
+    "description": "Employee sign-in, product catalog and API health for PM Intelligent.",
     "version": "0.0.0"
   },
   "tags": [
@@ -24,7 +24,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "The request has succeeded.",
+            "description": "The accessible products, sorted by name. A new employee receives an empty array.",
             "content": {
               "application/json": {
                 "schema": {
@@ -45,7 +45,7 @@
         ],
         "security": [
           {
-            "ApiKeyAuth": []
+            "EmployeeSession": []
           }
         ]
       }
@@ -142,10 +142,11 @@
       }
     },
     "securitySchemes": {
-      "ApiKeyAuth": {
+      "EmployeeSession": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "pm.session"
+        "name": "pm.session",
+        "description": "Browser cookie referencing the employee session on the API server."
       }
     }
   },

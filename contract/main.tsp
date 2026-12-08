@@ -5,7 +5,7 @@ using TypeSpec.Http;
 using TypeSpec.OpenAPI;
 
 @service(#{ title: "PM Intelligent API" })
-@doc("HTTP API for PM Intelligent. The health endpoint reports whether the API process is responsive.")
+@doc("Employee sign-in, product catalog and API health for PM Intelligent.")
 @server("/", "Current origin")
 @tagMetadata("Health", #{ description: "API process health checks" })
 @tagMetadata("Catalog", #{ description: "Employee product catalog" })
@@ -38,10 +38,14 @@ model CatalogProduct {
   name: string;
 }
 
+@doc("Browser cookie referencing the employee session on the API server.")
+model EmployeeSession is ApiKeyAuth<ApiKeyLocation.cookie, "pm.session">;
+
 @tag("Catalog")
 @summary("List available products")
 @doc("Returns products for which the signed-in employee has a membership.")
-@useAuth(ApiKeyAuth<ApiKeyLocation.cookie, "pm.session">)
+@returnsDoc("The accessible products, sorted by name. A new employee receives an empty array.")
+@useAuth(EmployeeSession)
 @route("/api/products")
 @get
 op listProducts(): CatalogProduct[] | UnauthorizedResponse;
