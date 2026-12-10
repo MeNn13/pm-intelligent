@@ -21,7 +21,9 @@ public sealed class EmployeeSessionTests
     [Fact]
     public async Task ReturningEmployeeSeesOnlyAssignedProducts()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:18.3").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:18.3")
+            .WithLabel("io.pm-intelligent.project", "pm-intelligent")
+            .Build();
         await postgres.StartAsync();
         await using var database = NpgsqlDataSource.Create(postgres.GetConnectionString());
         await using var schema = database.CreateCommand(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "catalog.sql")));

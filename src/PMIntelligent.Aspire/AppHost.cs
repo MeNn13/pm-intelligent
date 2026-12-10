@@ -7,10 +7,14 @@ var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOpt
 
 int webPort = browserTest ? 5174 : 5173;
 string webOrigin = $"http://localhost:{webPort}";
-var postgres = builder.AddPostgres("postgres").WithInitFiles("database");
+const string projectLabel = "io.pm-intelligent.project=pm-intelligent";
+var postgres = builder.AddPostgres("postgres")
+    .WithContainerRuntimeArgs("--label", projectLabel)
+    .WithInitFiles("database");
 var database = postgres.AddDatabase("catalog", "postgres");
 
 var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak", "26.8.2")
+    .WithContainerRuntimeArgs("--label", projectLabel)
     .WithHttpEndpoint(port: browserTest ? null : 8180, targetPort: 8080)
     .WithEnvironment("PM_WEB_ORIGIN", webOrigin)
     .WithBindMount("realm", "/opt/keycloak/data/import", isReadOnly: true)

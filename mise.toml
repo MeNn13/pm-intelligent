@@ -31,6 +31,10 @@ run = [
   "dotnet run --project src/PMIntelligent.Aspire",
 ]
 
+[tasks.stop]
+description = "Stop PM Intelligent development and test containers"
+run = "node scripts/stop-containers.mjs"
+
 [tasks.setup]
 description = "Install dependencies, Chromium, and Git hooks"
 depends = ["install:dotnet", "install:browser"]
