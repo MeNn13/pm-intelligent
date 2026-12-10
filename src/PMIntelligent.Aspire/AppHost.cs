@@ -29,6 +29,7 @@ if (!browserTest)
 
 var api = builder.AddProject<Projects.PMIntelligent_API>("api")
     .WithEnvironment("Oidc__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/pm"))
+    .WithEnvironment("Catalog__ApplyGitHubMigration", "true")
     .WithReference(database)
     .WaitFor(database)
     .WaitFor(keycloak)

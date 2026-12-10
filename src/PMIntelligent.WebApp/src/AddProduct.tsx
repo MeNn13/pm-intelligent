@@ -1,0 +1,82 @@
+import { Button, Input } from "glisse";
+import { useState, type FormEvent } from "react";
+import { createProduct, type ProductConnection } from "./api/generated/client";
+import { productErrorMessage } from "./productErrors";
+
+export default function AddProduct({
+  onCreated,
+}: {
+  onCreated: (product: ProductConnection) => void;
+}) {
+  const [name, setName] = useState("");
+  const [repositoryUrl, setRepositoryUrl] = useState("");
+  const [token, setToken] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await createProduct({ name, repositoryUrl, token });
+      if (response.status === 201) {
+        onCreated(response.data);
+      } else {
+        setError(productErrorMessage(response, "Не удалось создать продукт."));
+      }
+    } catch {
+      setError("Не удалось создать продукт. Повторите попытку.");
+    } finally {
+      setToken("");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="add-product">
+      <h2 id="add-product" tabIndex={-1}>
+        Добавить продукт
+      </h2>
+      <form className="product-form" onSubmit={submit}>
+        <label htmlFor="product-name">Название продукта</label>
+        <Input
+          id="product-name"
+          required
+          maxLength={120}
+          value={name}
+          onValueChange={setName}
+          disabled={saving}
+        />
+        <label htmlFor="repository-url">URL репозитория</label>
+        <Input
+          id="repository-url"
+          type="url"
+          required
+          maxLength={512}
+          value={repositoryUrl}
+          onValueChange={setRepositoryUrl}
+          disabled={saving}
+        />
+        <label htmlFor="github-token">Токен GitHub</label>
+        <Input
+          id="github-token"
+          type="password"
+          autoComplete="off"
+          required
+          maxLength={512}
+          value={token}
+          onValueChange={setToken}
+          disabled={saving}
+          aria-describedby="token-permission"
+        />
+        <p id="token-permission">Токену нужен доступ на чтение задач репозитория.</p>
+        {error && <p role="alert">{error}</p>}
+        <Button type="submit" variant="filled" loading={saving}>
+          Создать продукт
+        </Button>
+      </form>
+    </section>
+  );
+}

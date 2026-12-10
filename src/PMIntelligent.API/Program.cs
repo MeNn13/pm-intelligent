@@ -1,7 +1,9 @@
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Npgsql;
 using PMIntelligent.API;
@@ -9,6 +11,25 @@ using PMIntelligent.API.Contracts;
 using PMIntelligent.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
+var protection = builder.Services.AddDataProtection().SetApplicationName("PMIntelligent");
+if (builder.Configuration["Catalog:KeyRingPath"] is { Length: > 0 } keyRingPath)
+{
+    _ = protection.PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
+}
+builder.Services.AddHttpClient<GitHubIssues>(client =>
+{
+    client.BaseAddress = new Uri("https://api.github.com/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("PM-Intelligent");
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+    client.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
+}).RedactLoggedHeaders(["Authorization"]);
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(
     builder.Configuration.GetConnectionString("catalog") ?? throw new InvalidOperationException("Missing catalog connection string")));
 builder.Services.AddSingleton<EmployeeCatalog>();
@@ -59,14 +80,15 @@ var app = builder.Build();
 app.MapGet("/health", () => TypedResults.Ok(new HealthResponse { Status = "ok" }));
 app.MapGet("/auth/login", () => Results.Challenge(new AuthenticationProperties { RedirectUri = "/" },
     [OpenIdConnectDefaults.AuthenticationScheme]));
-app.MapGet("/api/products", async (ClaimsPrincipal user, HttpContext context, EmployeeCatalog catalog, CancellationToken cancellationToken) =>
+if (app.Configuration.GetValue<bool>("Catalog:ApplyGitHubMigration"))
 {
-    context.Response.Headers.CacheControl = "private, no-store";
-
-    var employeeId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    var products = await catalog.ListProductsAsync(employeeId, cancellationToken);
-    return products.Select(product => new CatalogProduct { Id = product.Id.ToString(), Name = product.Name });
-}).RequireAuthorization();
+    using var migration = typeof(Program).Assembly.GetManifestResourceStream("Catalog.GitHubConnections.sql")!;
+    using var reader = new StreamReader(migration);
+    var database = app.Services.GetRequiredService<NpgsqlDataSource>();
+    await using var command = database.CreateCommand(await reader.ReadToEndAsync());
+    _ = await command.ExecuteNonQueryAsync();
+}
+app.MapProductEndpoints();
 app.Run();
 
 public partial class Program;

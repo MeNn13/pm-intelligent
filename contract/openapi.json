@@ -48,6 +48,284 @@
             "EmployeeSession": []
           }
         ]
+      },
+      "post": {
+        "operationId": "createProduct",
+        "summary": "Create a product with a GitHub connection",
+        "description": "Validates access to repository issues and grants the creator the administrator role.",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "The request has succeeded and a new resource has been created as a result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProductRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EmployeeSession": []
+          }
+        ]
+      }
+    },
+    "/api/products/{id}": {
+      "get": {
+        "operationId": "getProduct",
+        "summary": "Read the product connection",
+        "description": "Returns connection metadata to a product member.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          },
+          "404": {
+            "description": "The server cannot find the requested resource."
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "EmployeeSession": []
+          }
+        ]
+      }
+    },
+    "/api/products/{id}/issues": {
+      "get": {
+        "operationId": "listIssues",
+        "summary": "List repository issues",
+        "description": "Returns a page of issues for a product member. A page may be empty when it contains only pull requests.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/IssueState"
+            },
+            "explode": false
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          },
+          "404": {
+            "description": "The server cannot find the requested resource."
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "EmployeeSession": []
+          }
+        ]
+      }
+    },
+    "/api/products/{id}/issues/{number}": {
+      "get": {
+        "operationId": "getIssue",
+        "summary": "Read a repository issue",
+        "description": "Returns an issue to a product member. Pull requests are excluded.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          },
+          "404": {
+            "description": "The server cannot find the requested resource."
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "EmployeeSession": []
+          }
+        ]
       }
     },
     "/auth/login": {
@@ -123,6 +401,34 @@
         },
         "description": "A product available to the signed-in employee."
       },
+      "CreateProductRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "repositoryUrl",
+          "token"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Product name."
+          },
+          "repositoryUrl": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "HTTPS URL of the GitHub.com repository."
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "GitHub token with permission to read repository issues."
+          }
+        },
+        "description": "The product name and credentials for its GitHub.com repository."
+      },
       "HealthResponse": {
         "type": "object",
         "required": [
@@ -139,6 +445,120 @@
         "example": {
           "status": "ok"
         }
+      },
+      "IssueDetail": {
+        "type": "object",
+        "required": [
+          "state",
+          "url"
+        ],
+        "properties": {
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueState"
+              }
+            ],
+            "description": "Current issue state."
+          },
+          "description": {
+            "type": "string",
+            "description": "Issue description, if set."
+          },
+          "url": {
+            "type": "string",
+            "description": "Original issue URL on GitHub."
+          }
+        },
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/IssueSummary"
+          }
+        ],
+        "description": "An issue and its original GitHub address."
+      },
+      "IssuePage": {
+        "type": "object",
+        "required": [
+          "issues",
+          "hasNextPage"
+        ],
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueSummary"
+            },
+            "description": "Issues on this page."
+          },
+          "hasNextPage": {
+            "type": "boolean",
+            "description": "Whether GitHub reports a subsequent page."
+          }
+        },
+        "description": "A page of GitHub results with pull requests filtered out."
+      },
+      "IssueState": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "description": "Issue lifecycle state in GitHub."
+      },
+      "IssueSummary": {
+        "type": "object",
+        "required": [
+          "number",
+          "title"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Issue number within the repository."
+          },
+          "title": {
+            "type": "string",
+            "description": "Issue title."
+          }
+        },
+        "description": "An issue from the connected repository."
+      },
+      "ProductConnection": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Product identifier."
+          },
+          "name": {
+            "type": "string",
+            "description": "Product name."
+          },
+          "repositoryUrl": {
+            "type": "string",
+            "description": "Repository address. Omitted for a product without a connection."
+          }
+        },
+        "description": "A product and its configured GitHub.com connection, if present."
+      },
+      "ProductError": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Application error code."
+          }
+        },
+        "description": "An application error with a stable identifier for display."
       }
     },
     "securitySchemes": {

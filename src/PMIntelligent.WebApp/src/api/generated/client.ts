@@ -16,12 +16,138 @@ export interface CatalogProduct {
 }
 
 /**
+ * The product name and credentials for its GitHub.com repository.
+ */
+export interface CreateProductRequest {
+  /**
+   * Product name.
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /**
+   * HTTPS URL of the GitHub.com repository.
+   * @maxLength 512
+   */
+  repositoryUrl: string;
+  /**
+   * GitHub token with permission to read repository issues.
+   * @minLength 1
+   * @maxLength 512
+   */
+  token: string;
+}
+
+/**
  * Result of the API process health check.
  */
 export interface HealthResponse {
   /** Current API process status. */
   status: string;
 }
+
+/**
+ * An issue from the connected repository.
+ */
+export interface IssueSummary {
+  /** Issue number within the repository. */
+  number: number;
+  /** Issue title. */
+  title: string;
+}
+
+/**
+ * Issue lifecycle state in GitHub.
+ */
+export type IssueState = (typeof IssueState)[keyof typeof IssueState];
+
+export const IssueState = {
+  open: "open",
+  closed: "closed",
+} as const;
+
+/**
+ * An issue and its original GitHub address.
+ */
+export type IssueDetail = IssueSummary & {
+  /** Current issue state. */
+  state: IssueState;
+  /** Issue description, if set. */
+  description?: string;
+  /** Original issue URL on GitHub. */
+  url: string;
+};
+
+/**
+ * A page of GitHub results with pull requests filtered out.
+ */
+export interface IssuePage {
+  /** Issues on this page. */
+  issues: IssueSummary[];
+  /** Whether GitHub reports a subsequent page. */
+  hasNextPage: boolean;
+}
+
+/**
+ * A product and its configured GitHub.com connection, if present.
+ */
+export interface ProductConnection {
+  /** Product identifier. */
+  id: string;
+  /** Product name. */
+  name: string;
+  /** Repository address. Omitted for a product without a connection. */
+  repositoryUrl?: string;
+}
+
+/**
+ * An application error with a stable identifier for display.
+ */
+export interface ProductError {
+  /** Application error code. */
+  code: string;
+}
+
+export type ListIssuesParams = {
+  state?: IssueState;
+  /** @minimum 1 */
+  page?: number;
+};
+
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(
+              source,
+            );
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
 
 export type listProductsResponse200 = {
   data: CatalogProduct[];
@@ -60,6 +186,261 @@ export const listProducts = async (options?: RequestInit): Promise<listProductsR
 
   const data: listProductsResponse["data"] = body ? JSON.parse(body) : {};
   return { data, status: res.status, headers: res.headers } as listProductsResponse;
+};
+
+export type createProductResponse201 = {
+  data: ProductConnection;
+  status: 201;
+};
+
+export type createProductResponse400 = {
+  data: ProductError;
+  status: 400;
+};
+
+export type createProductResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type createProductResponse422 = {
+  data: ProductError;
+  status: 422;
+};
+
+export type createProductResponse502 = {
+  data: ProductError;
+  status: 502;
+};
+
+export type createProductResponseSuccess = createProductResponse201 & {
+  headers: Headers;
+};
+export type createProductResponseError = (
+  | createProductResponse400
+  | createProductResponse401
+  | createProductResponse422
+  | createProductResponse502
+) & {
+  headers: Headers;
+};
+
+export type createProductResponse = createProductResponseSuccess | createProductResponseError;
+
+export const getCreateProductUrl = () => {
+  return `/api/products`;
+};
+
+/**
+ * Validates access to repository issues and grants the creator the administrator role.
+ * @summary Create a product with a GitHub connection
+ */
+export const createProduct = async (
+  createProductRequest: CreateProductRequest,
+  options?: RequestInit,
+): Promise<createProductResponse> => {
+  const res = await fetch(getCreateProductUrl(), {
+    ...options,
+    method: "POST",
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(createProductRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createProductResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as createProductResponse;
+};
+
+export type getProductResponse200 = {
+  data: ProductConnection;
+  status: 200;
+};
+
+export type getProductResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type getProductResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type getProductResponseSuccess = getProductResponse200 & {
+  headers: Headers;
+};
+export type getProductResponseError = (getProductResponse401 | getProductResponse404) & {
+  headers: Headers;
+};
+
+export type getProductResponse = getProductResponseSuccess | getProductResponseError;
+
+export const getGetProductUrl = (id: string) => {
+  return `/api/products/${id}`;
+};
+
+/**
+ * Returns connection metadata to a product member.
+ * @summary Read the product connection
+ */
+export const getProduct = async (
+  id: string,
+  options?: RequestInit,
+): Promise<getProductResponse> => {
+  const res = await fetch(getGetProductUrl(id), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getProductResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as getProductResponse;
+};
+
+export type listIssuesResponse200 = {
+  data: IssuePage;
+  status: 200;
+};
+
+export type listIssuesResponse400 = {
+  data: ProductError;
+  status: 400;
+};
+
+export type listIssuesResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type listIssuesResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type listIssuesResponse409 = {
+  data: ProductError;
+  status: 409;
+};
+
+export type listIssuesResponse502 = {
+  data: ProductError;
+  status: 502;
+};
+
+export type listIssuesResponseSuccess = listIssuesResponse200 & {
+  headers: Headers;
+};
+export type listIssuesResponseError = (
+  | listIssuesResponse400
+  | listIssuesResponse401
+  | listIssuesResponse404
+  | listIssuesResponse409
+  | listIssuesResponse502
+) & {
+  headers: Headers;
+};
+
+export type listIssuesResponse = listIssuesResponseSuccess | listIssuesResponseError;
+
+export const getListIssuesUrl = (id: string, params?: ListIssuesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/products/${id}/issues?${stringifiedParams}`
+    : `/api/products/${id}/issues`;
+};
+
+/**
+ * Returns a page of issues for a product member. A page may be empty when it contains only pull requests.
+ * @summary List repository issues
+ */
+export const listIssues = async (
+  id: string,
+  params?: ListIssuesParams,
+  options?: RequestInit,
+): Promise<listIssuesResponse> => {
+  const res = await fetch(getListIssuesUrl(id, params), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listIssuesResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as listIssuesResponse;
+};
+
+export type getIssueResponse200 = {
+  data: IssueDetail;
+  status: 200;
+};
+
+export type getIssueResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type getIssueResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type getIssueResponse409 = {
+  data: ProductError;
+  status: 409;
+};
+
+export type getIssueResponse502 = {
+  data: ProductError;
+  status: 502;
+};
+
+export type getIssueResponseSuccess = getIssueResponse200 & {
+  headers: Headers;
+};
+export type getIssueResponseError = (
+  | getIssueResponse401
+  | getIssueResponse404
+  | getIssueResponse409
+  | getIssueResponse502
+) & {
+  headers: Headers;
+};
+
+export type getIssueResponse = getIssueResponseSuccess | getIssueResponseError;
+
+export const getGetIssueUrl = (id: string, number: number) => {
+  return `/api/products/${id}/issues/${number}`;
+};
+
+/**
+ * Returns an issue to a product member. Pull requests are excluded.
+ * @summary Read a repository issue
+ */
+export const getIssue = async (
+  id: string,
+  number: number,
+  options?: RequestInit,
+): Promise<getIssueResponse> => {
+  const res = await fetch(getGetIssueUrl(id, number), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getIssueResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as getIssueResponse;
 };
 
 export type loginResponse302 = {

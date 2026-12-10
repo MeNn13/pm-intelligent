@@ -65,7 +65,16 @@ mise run stop
 Keycloak точный HTTPS-адрес WebApp с путём `/auth/callback`. Маршруты `/auth`
 и `/api` должны вести к API на том же origin. При отдельном развёртывании
 примените [схему каталога](src/PMIntelligent.Aspire/database/001-catalog.sql)
-к базе, указанной в `ConnectionStrings__catalog`.
+при создании базы `ConnectionStrings__catalog` и обновите её
+[миграцией подключений](src/PMIntelligent.Aspire/database/002-github-connections.sql).
+Локальный запуск через Aspire применяет миграцию и к существующей базе.
+
+Для нового продукта укажите HTTPS-адрес репозитория GitHub.com с включёнными
+issues и токен с доступом на чтение задач. API шифрует токен с помощью ASP.NET
+Core Data Protection. При развёртывании задайте `Catalog__KeyRingPath` как
+путь к постоянному каталогу ключей с доступом только для API. Используйте тот же
+каталог после перезапуска и между репликами, чтобы сохранённые подключения
+оставались доступными.
 
 ## Контракт API
 
