@@ -22,6 +22,19 @@ uv = "0.9.26"
 DOTNET_CLI_TELEMETRY_OPTOUT = "1"
 DOTNET_NOLOGO = "1"
 
+[tasks.dev]
+description = "Start the local application at http://localhost:5173"
+depends = ["install:web"]
+run = [
+  "docker version || docker desktop start",
+  "echo WebApp: http://localhost:5173",
+  "dotnet run --project src/PMIntelligent.Aspire",
+]
+
+[tasks.stop]
+description = "Stop PM Intelligent development and test containers"
+run = "node scripts/stop-containers.mjs"
+
 [tasks.setup]
 description = "Install dependencies, Chromium, and Git hooks"
 depends = ["install:dotnet", "install:browser"]
@@ -49,7 +62,13 @@ run = "npm run generate"
 
 [tasks.check]
 description = "Run all quality gates"
-depends = ["check:api", "check:web", "check:docs", "check:workflows", "check:secrets", "audit:npm", "check:commits"]
+depends = ["check:aspire", "check:docs", "check:workflows", "check:secrets", "audit:npm", "check:commits"]
+
+[tasks."check:aspire"]
+description = "Verify real Keycloak sign-in through Aspire in Chromium"
+depends = ["check:api", "check:web"]
+env.TEST_ASPIRE = "1"
+run = "npm run test:a11y --workspace @pm-intelligent/webapp"
 
 [tasks."check:commits"]
 description = "Lint new commit messages and the pull request title"

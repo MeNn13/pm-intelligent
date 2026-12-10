@@ -34,18 +34,38 @@ GitLab. Целевой пользовательский сценарий выг�
 
 ## Установка и запуск
 
-Установите [mise](https://mise.jdx.dev/getting-started.html), клонируйте
-репозиторий и выполните из его корня:
+Для локальной разработки нужны [mise](https://mise.jdx.dev/getting-started.html)
+и Docker Desktop либо запущенный Docker Engine. При первом запуске из нового
+клона подтвердите доверие к конфигурации командой `mise trust`. Запуск из корня:
 
 ```sh
-mise trust
-mise install
-mise run setup
-mise exec -- dotnet run --project src/PMIntelligent.Aspire
+mise run dev
 ```
 
-Aspire запускает API и WebApp. Откройте веб-интерфейс по адресу из панели
-Aspire. Доступность API можно проверить запросом `GET /health`.
+Команда устанавливает зависимости WebApp и при необходимости запускает Docker
+Desktop. Aspire поднимает PostgreSQL, локальный Keycloak, API и WebApp.
+Откройте `http://localhost:5173`, выберите «Войти через Keycloak» и
+зарегистрируйтесь в локальном realm `pm`. При первом входе каталог пуст.
+Данные сотрудников и продуктов сохраняются в томе `pm-intelligent-catalog`,
+а пароль PostgreSQL — в локальном хранилище .NET User Secrets. Перезапуск API
+завершает браузерные сессии. Команда `mise run check:aspire` поднимает отдельный
+временный стенд и проверяет регистрацию и повторный вход через браузер.
+
+Чтобы остановить контейнеры основного и тестового стендов, выполните из корня:
+
+```sh
+mise run stop
+```
+
+Команда выбирает запущенные контейнеры по метке проекта. Данные в томах
+сохраняются. Сам процесс `mise run dev` завершается по `Ctrl+C` в его терминале.
+
+Для корпоративного Keycloak настройте в API `Oidc__Authority`, `Oidc__ClientId`
+и, для конфиденциального клиента, `Oidc__ClientSecret`. Зарегистрируйте в
+Keycloak точный HTTPS-адрес WebApp с путём `/auth/callback`. Маршруты `/auth`
+и `/api` должны вести к API на том же origin. При отдельном развёртывании
+примените [схему каталога](src/PMIntelligent.Aspire/database/001-catalog.sql)
+к базе, указанной в `ConnectionStrings__catalog`.
 
 ## Контракт API
 
