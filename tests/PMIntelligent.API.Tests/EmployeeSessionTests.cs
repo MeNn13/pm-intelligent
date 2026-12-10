@@ -18,16 +18,46 @@ namespace PMIntelligent.API.Tests;
 
 public sealed class EmployeeSessionTests
 {
-    [Fact]
-    public async Task ReturningEmployeeSeesOnlyAssignedProducts()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReturningEmployeeSeesOnlyAssignedProductsAfterCatalogMigration(bool hadConnection)
     {
         await using var postgres = new PostgreSqlBuilder("postgres:18.3")
             .WithLabel("io.pm-intelligent.project", "pm-intelligent")
             .Build();
         await postgres.StartAsync();
         await using var database = NpgsqlDataSource.Create(postgres.GetConnectionString());
-        await using var schema = database.CreateCommand(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "catalog.sql")));
+        await using var schema = database.CreateCommand("""
+            CREATE TABLE employees (
+                id uuid PRIMARY KEY DEFAULT gen_random_uuid(), issuer text NOT NULL, subject text NOT NULL,
+                UNIQUE (issuer, subject)
+            );
+            CREATE TABLE products (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL);
+            CREATE TABLE product_memberships (
+                employee_id uuid NOT NULL REFERENCES employees(id), product_id uuid NOT NULL REFERENCES products(id),
+                role text NOT NULL CHECK (role IN ('reader', 'editor', 'admin')),
+                PRIMARY KEY (employee_id, product_id)
+            );
+            INSERT INTO products (name) VALUES ('Assigned'), ('Private');
+            INSERT INTO employees (issuer, subject) VALUES ('https://identity.example', 'employee-a');
+            INSERT INTO product_memberships (employee_id, product_id, role)
+            SELECT employees.id, products.id, 'reader' FROM employees CROSS JOIN products
+            WHERE employees.subject = 'employee-a' AND products.name = 'Assigned';
+            """);
         _ = await schema.ExecuteNonQueryAsync();
+        if (hadConnection)
+        {
+            await using var legacyConnection = database.CreateCommand("""
+                CREATE TABLE github_connections (
+                    product_id uuid PRIMARY KEY REFERENCES products(id), owner text NOT NULL,
+                    repository text NOT NULL, protected_token text NOT NULL
+                );
+                INSERT INTO github_connections (product_id, owner, repository, protected_token)
+                SELECT id, 'company', 'legacy', 'protected-fixture' FROM products WHERE name = 'Assigned';
+                """);
+            _ = await legacyConnection.ExecuteNonQueryAsync();
+        }
 
         const string issuer = "https://identity.example";
         using var rsa = RSA.Create(2048);
@@ -36,9 +66,11 @@ public sealed class EmployeeSessionTests
         string subject = "employee-a";
 
         using var original = new WebApplicationFactory<Program>();
-        using var application = original.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        using var application = original.WithWebHostBuilder(builder => builder
+            .UseSetting("Catalog:MigrateOnStartup", "true")
+            .UseSetting("ConnectionStrings:catalog", postgres.GetConnectionString())
+            .ConfigureServices(services =>
         {
-            _ = services.AddSingleton(database);
             _ = services.PostConfigure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
             {
                 var metadata = new OpenIdConnectConfiguration { Issuer = issuer, AuthorizationEndpoint = issuer + "/authorize" };
@@ -69,18 +101,11 @@ public sealed class EmployeeSessionTests
             return client;
         }
 
-        using var firstLogin = await SignInAsync();
-        Assert.Empty((await firstLogin.GetFromJsonAsync<CatalogProduct[]>("/api/products"))!);
-        await using var seed = database.CreateCommand("""
-            INSERT INTO products (name) VALUES ('Assigned'), ('Private');
-            INSERT INTO product_memberships (employee_id, product_id, role)
-            SELECT employees.id, products.id, 'reader' FROM employees CROSS JOIN products
-            WHERE employees.subject = 'employee-a' AND products.name = 'Assigned';
-            """);
-        _ = await seed.ExecuteNonQueryAsync();
-
         using var returning = await SignInAsync();
-        Assert.Equal("Assigned", Assert.Single((await returning.GetFromJsonAsync<CatalogProduct[]>("/api/products"))!).Name);
+        var product = Assert.Single((await returning.GetFromJsonAsync<CatalogProduct[]>("/api/products"))!);
+        Assert.Equal("Assigned", product.Name);
+        var settings = (await returning.GetFromJsonAsync<ProductConnection>($"/api/products/{product.Id}"))!;
+        Assert.Equal(hadConnection ? "https://github.com/company/legacy" : null, settings.RepositoryUrl);
         subject = "employee-b";
         using var colleague = await SignInAsync();
         Assert.Empty((await colleague.GetFromJsonAsync<CatalogProduct[]>("/api/products"))!);

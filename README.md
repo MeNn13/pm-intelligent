@@ -63,11 +63,12 @@ mise run stop
 Для корпоративного Keycloak настройте в API `Oidc__Authority`, `Oidc__ClientId`
 и, для конфиденциального клиента, `Oidc__ClientSecret`. Зарегистрируйте в
 Keycloak точный HTTPS-адрес WebApp с путём `/auth/callback`. Маршруты `/auth`
-и `/api` должны вести к API на том же origin. При отдельном развёртывании
-примените [схему каталога](src/PMIntelligent.Aspire/database/001-catalog.sql)
-при создании базы `ConnectionStrings__catalog` и обновите её
-[миграцией подключений](src/PMIntelligent.Aspire/database/002-github-connections.sql).
-Локальный запуск через Aspire применяет миграцию и к существующей базе.
+и `/api` должны вести к API на том же origin. Для отдельного развёртывания
+укажите базу в `ConnectionStrings__catalog` и запустите один экземпляр API с
+`Catalog__MigrateOnStartup=true` для применения миграций EF Core. Остальные
+реплики можно запустить после завершения миграций. Локальный Aspire включает
+этот режим автоматически. Существующий каталог сохраняет продукты, роли и
+подключения при переходе на миграции EF Core.
 
 Для нового продукта укажите HTTPS-адрес репозитория GitHub.com с включёнными
 issues и токен с доступом на чтение задач. API шифрует токен с помощью ASP.NET

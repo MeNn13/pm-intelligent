@@ -16,8 +16,9 @@ import {
   listIssues,
   type CatalogProduct,
   type IssueState,
-} from "./api/generated/client";
-import { productErrorMessage } from "./productErrors";
+} from "../../../shared/api";
+import { productErrorMessage } from "../../../entities/product";
+import "./styles.css";
 
 type IssuesView = { type: "issues"; state: IssueState; page: number };
 export type ProductView = { type: "connection" } | { type: "issue"; number: number } | IssuesView;
@@ -56,7 +57,13 @@ function ProductRequest<T>({
   );
 }
 
-export default function Product({ product, view }: { product: CatalogProduct; view: ProductView }) {
+export default function ProductPage({
+  product,
+  view,
+}: {
+  product: CatalogProduct;
+  view: ProductView;
+}) {
   const base = `#products/${product.id}`;
   const connection = view.type === "connection";
   return (

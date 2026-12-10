@@ -1,9 +1,10 @@
 import { Button, Input } from "glisse";
 import { useState, type FormEvent } from "react";
-import { createProduct, type ProductConnection } from "./api/generated/client";
-import { productErrorMessage } from "./productErrors";
+import { productErrorMessage } from "../../../entities/product";
+import { createProduct, type ProductConnection } from "../../../shared/api";
+import "./styles.css";
 
-export default function AddProduct({
+export default function AddProductPage({
   onCreated,
 }: {
   onCreated: (product: ProductConnection) => void;

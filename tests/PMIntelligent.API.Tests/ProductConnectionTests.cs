@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using PMIntelligent.API.Contracts;
+using PMIntelligent.Domain;
 using Testcontainers.PostgreSql;
 using Xunit;
 
@@ -23,23 +24,16 @@ public sealed class ProductConnectionTests
             .WithLabel("io.pm-intelligent.project", "pm-intelligent").Build();
         await postgres.StartAsync();
         await using var database = NpgsqlDataSource.Create(postgres.GetConnectionString());
-        await using var schema = database.CreateCommand(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "catalog.sql")));
-        _ = await schema.ExecuteNonQueryAsync();
         var creator = Guid.NewGuid();
         var colleague = Guid.NewGuid();
-        await using var employees = database.CreateCommand(
-            "INSERT INTO employees (id, issuer, subject) VALUES ($1, 'test', 'creator'), ($2, 'test', 'colleague')");
-        _ = employees.Parameters.AddWithValue(creator);
-        _ = employees.Parameters.AddWithValue(colleague);
-        _ = await employees.ExecuteNonQueryAsync();
 
         using var original = new WebApplicationFactory<Program>();
         using var application = original.WithWebHostBuilder(builder =>
         {
-            _ = builder.UseSetting("Catalog:ApplyGitHubMigration", "true");
+            _ = builder.UseSetting("Catalog:MigrateOnStartup", "true");
+            _ = builder.UseSetting("ConnectionStrings:catalog", postgres.GetConnectionString());
             _ = builder.ConfigureServices(services =>
             {
-                _ = services.AddSingleton(database);
                 _ = services.AddAuthentication("TestEmployee").AddScheme<AuthenticationSchemeOptions, EmployeeAuthentication>(
                     "TestEmployee", _ => { });
                 _ = services.AddHttpClient("GitHubIssues").ConfigurePrimaryHttpMessageHandler(() => new GitHubFixture());
@@ -48,6 +42,20 @@ public sealed class ProductConnectionTests
 
         using var client = CreateClient(application, creator);
         using var outsider = CreateClient(application, colleague);
+        await using var employees = database.CreateCommand(
+            "INSERT INTO employees (id, issuer, subject) VALUES ($1, 'test', 'creator'), ($2, 'test', 'colleague')");
+        _ = employees.Parameters.AddWithValue(creator);
+        _ = employees.Parameters.AddWithValue(colleague);
+        _ = await employees.ExecuteNonQueryAsync();
+
+        var concurrentSignIns = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        {
+            await using var scope = application.Services.CreateAsyncScope();
+            var repository = scope.ServiceProvider.GetRequiredService<IEmployeeRepository>();
+            return await repository.ResolveIdentityAsync("test", "concurrent-employee", CancellationToken.None);
+        }));
+        _ = Assert.Single(concurrentSignIns.Distinct());
+
         const string repository = "https://github.com/acme/planning";
         const string token = "valid-fixture-token";
 

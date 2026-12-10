@@ -5,7 +5,4 @@
     <ProjectReference Include="../PMIntelligent.Application/PMIntelligent.Application.csproj" />
     <ProjectReference Include="../PMIntelligent.Infrastructure/PMIntelligent.Infrastructure.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="../PMIntelligent.Aspire/database/002-github-connections.sql" LogicalName="Catalog.GitHubConnections.sql" />
-  </ItemGroup>
 </Project>

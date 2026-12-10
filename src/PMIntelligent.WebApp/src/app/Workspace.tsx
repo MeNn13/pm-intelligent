@@ -1,8 +1,9 @@
 import { Toolbar } from "glisse";
 import { useEffect, useRef, useState } from "react";
-import type { CatalogProduct } from "./api/generated/client";
-import AddProduct from "./AddProduct";
-import Product, { type ProductView } from "./Product";
+import { AddProductPage } from "../pages/add-product";
+import { CatalogPage } from "../pages/catalog";
+import { ProductPage, type ProductView } from "../pages/product";
+import type { CatalogProduct } from "../shared/api";
 
 function parseProductView(segments: string[], query: string | undefined): ProductView | undefined {
   const [view, issueId, extra] = segments;
@@ -26,7 +27,7 @@ function parseProductView(segments: string[], query: string | undefined): Produc
   };
 }
 
-export default function Catalog({ products: initialProducts }: { products: CatalogProduct[] }) {
+export default function Workspace({ products: initialProducts }: { products: CatalogProduct[] }) {
   const [products, setProducts] = useState(initialProducts);
   const [route, setRoute] = useState(window.location.hash);
   const [path, query] = route.split("?", 2);
@@ -60,7 +61,7 @@ export default function Catalog({ products: initialProducts }: { products: Catal
       </nav>
       <div ref={content}>
         {path === "#products/new" ? (
-          <AddProduct
+          <AddProductPage
             onCreated={(created) => {
               setProducts((current) =>
                 [...current, created].sort((a, b) => a.name.localeCompare(b.name)),
@@ -71,28 +72,13 @@ export default function Catalog({ products: initialProducts }: { products: Catal
             }}
           />
         ) : product && view ? (
-          <Product key={product.id} product={product} view={view} />
+          <ProductPage key={product.id} product={product} view={view} />
         ) : productId ? (
           <section>
             <h2 tabIndex={-1}>Продукт недоступен</h2>
           </section>
         ) : (
-          <section aria-labelledby="products">
-            <h2 id="products" tabIndex={-1}>
-              Все продукты
-            </h2>
-            {products.length === 0 ? (
-              <p>У вас пока нет доступных продуктов.</p>
-            ) : (
-              <ul>
-                {products.map((entry) => (
-                  <li key={entry.id}>
-                    <a href={`#products/${entry.id}/issues`}>{entry.name}</a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <CatalogPage products={products} />
         )}
       </div>
     </>

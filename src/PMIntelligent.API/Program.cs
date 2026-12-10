@@ -5,9 +5,10 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
-using Npgsql;
 using PMIntelligent.API;
 using PMIntelligent.API.Contracts;
+using PMIntelligent.Application;
+using PMIntelligent.Domain;
 using PMIntelligent.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,7 +20,9 @@ if (builder.Configuration["Catalog:KeyRingPath"] is { Length: > 0 } keyRingPath)
 {
     _ = protection.PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
 }
-builder.Services.AddHttpClient<GitHubIssues>(client =>
+builder.Services.AddSingleton<IConnectionTokens, ConnectionTokens>();
+builder.Services.AddScoped<ConnectProduct>();
+builder.Services.AddHttpClient<IGitHubIssues, GitHubIssues>("GitHubIssues", client =>
 {
     var origin = new Uri("https://api.github.com/");
     if (builder.Environment.IsDevelopment()
@@ -39,9 +42,8 @@ builder.Services.AddHttpClient<GitHubIssues>(client =>
     AllowAutoRedirect = false,
     UseCookies = false
 }).RedactLoggedHeaders(["Authorization"]);
-builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(
-    builder.Configuration.GetConnectionString("catalog") ?? throw new InvalidOperationException("Missing catalog connection string")));
-builder.Services.AddSingleton<EmployeeCatalog>();
+builder.Services.AddCatalogPersistence(() => builder.Configuration.GetConnectionString("catalog")
+    ?? throw new InvalidOperationException("Missing catalog connection string"));
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<SessionTickets>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -75,8 +77,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Events.OnTicketReceived = async context =>
         {
             var subject = context.Principal!.FindFirst("sub") ?? throw new InvalidOperationException("Missing OIDC subject");
-            var catalog = context.HttpContext.RequestServices.GetRequiredService<EmployeeCatalog>();
-            var id = await catalog.ResolveEmployeeAsync(subject.Issuer, subject.Value, context.HttpContext.RequestAborted);
+            var employees = context.HttpContext.RequestServices.GetRequiredService<IEmployeeRepository>();
+            var id = await employees.ResolveIdentityAsync(subject.Issuer, subject.Value, context.HttpContext.RequestAborted);
             context.Principal = new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim(ClaimTypes.NameIdentifier, id.ToString())], CookieAuthenticationDefaults.AuthenticationScheme));
         };
@@ -89,13 +91,9 @@ var app = builder.Build();
 app.MapGet("/health", () => TypedResults.Ok(new HealthResponse { Status = "ok" }));
 app.MapGet("/auth/login", () => Results.Challenge(new AuthenticationProperties { RedirectUri = "/" },
     [OpenIdConnectDefaults.AuthenticationScheme]));
-if (app.Configuration.GetValue<bool>("Catalog:ApplyGitHubMigration"))
+if (app.Configuration.GetValue<bool>("Catalog:MigrateOnStartup"))
 {
-    using var migration = typeof(Program).Assembly.GetManifestResourceStream("Catalog.GitHubConnections.sql")!;
-    using var reader = new StreamReader(migration);
-    var database = app.Services.GetRequiredService<NpgsqlDataSource>();
-    await using var command = database.CreateCommand(await reader.ReadToEndAsync());
-    _ = await command.ExecuteNonQueryAsync();
+    await app.Services.MigrateCatalogAsync();
 }
 app.MapProductEndpoints();
 app.Run();

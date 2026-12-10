@@ -2,9 +2,9 @@ using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Microsoft.AspNetCore.DataProtection;
 using PMIntelligent.API.Contracts;
-using PMIntelligent.Infrastructure;
+using PMIntelligent.Application;
+using PMIntelligent.Domain;
 
 namespace PMIntelligent.API;
 
@@ -46,19 +46,19 @@ internal static class ProductEndpoints
     }
 
     private static async Task<IEnumerable<CatalogProduct>> ListProductsAsync(ClaimsPrincipal user,
-        EmployeeCatalog catalog, CancellationToken cancellationToken)
+        IProductRepository products, CancellationToken cancellationToken)
     {
-        var products = await catalog.ListProductsAsync(EmployeeId(user), cancellationToken);
-        return products.Select(product => new CatalogProduct { Id = product.Id.ToString(), Name = product.Name });
+        var catalog = await products.ListForEmployeeAsync(EmployeeId(user), cancellationToken);
+        return catalog.Select(product => new CatalogProduct { Id = product.Id.ToString(), Name = product.Name });
     }
 
     private static async Task<IResult> CreateProductAsync(CreateProductRequest input, ClaimsPrincipal user,
-        EmployeeCatalog catalog, GitHubIssues github, IDataProtectionProvider protection, CancellationToken cancellationToken)
+        ConnectProduct connectProduct, CancellationToken cancellationToken)
     {
-        string? name = input.Name?.Trim();
+        string? name = Product.NormalizeName(input.Name);
         string? token = input.Token?.Trim();
         var repository = GitHubRepository.Parse(input.RepositoryUrl);
-        if (string.IsNullOrEmpty(name) || name.Length > 120 || name.Contains('\0'))
+        if (name is null)
         {
             return Error(ProductErrorCode.InvalidProductName, 400);
         }
@@ -71,56 +71,59 @@ internal static class ProductEndpoints
             return Error(ProductErrorCode.InvalidToken, 400);
         }
 
-        var id = Guid.NewGuid();
+        var employeeId = EmployeeId(user);
         return await CallGitHubAsync(async () =>
         {
-            _ = await github.ListAsync(repository, token, "open", 1, cancellationToken);
-            string protectedToken = TokenProtector(protection, id).Protect(token);
-            await catalog.CreateProductAsync(EmployeeId(user), id, name,
-                new GitHubConnection(repository.Owner, repository.Name, protectedToken), cancellationToken);
-            return Results.Created($"/api/products/{id}",
-                new ProductConnection { Id = id.ToString(), Name = name, RepositoryUrl = repository.Url });
+            var product = await connectProduct.ExecuteAsync(employeeId, name, repository, token, cancellationToken);
+            return Results.Created($"/api/products/{product.Id}", MapProduct(product));
         }, cancellationToken, GitHubOperation.Connect);
     }
 
-    private static async Task<IResult> GetProductAsync(Guid id, ClaimsPrincipal user, EmployeeCatalog catalog,
+    private static async Task<IResult> GetProductAsync(Guid id, ClaimsPrincipal user, IProductRepository products,
         CancellationToken cancellationToken)
     {
-        var product = await catalog.FindProductAsync(EmployeeId(user), id, cancellationToken);
-        return product is null ? Results.NotFound() : Results.Ok(new ProductConnection
-        {
-            Id = id.ToString(),
-            Name = product.Name,
-            RepositoryUrl = product.Connection is { } connection ? Repository(connection).Url : null
-        });
+        var product = await products.FindForEmployeeAsync(id, EmployeeId(user), cancellationToken);
+        return product is null ? Results.NotFound() : Results.Ok(MapProduct(product));
     }
 
     private static Task<IResult> ListIssuesAsync(Guid id, string? state, int? page, ClaimsPrincipal user,
-        EmployeeCatalog catalog, GitHubIssues github, IDataProtectionProvider protection, CancellationToken cancellationToken)
+        IProductRepository products, IGitHubIssues github, IConnectionTokens tokens, CancellationToken cancellationToken)
     {
         string issueState = state ?? "open";
         int issuePage = page ?? 1;
         return issueState is not ("open" or "closed") || issuePage < 1
             ? Task.FromResult(Error(ProductErrorCode.InvalidIssuePage, 400))
-            : WithConnectionAsync(id, user, catalog, protection,
-                async (repository, token) =>
-                    Results.Ok(await github.ListAsync(repository, token, issueState, issuePage, cancellationToken)),
-                cancellationToken, GitHubOperation.ListIssues);
+            : WithConnectionAsync(id, user, products, tokens, async (repository, token) =>
+            {
+                var result = await github.ListAsync(repository, token, issueState, issuePage, cancellationToken);
+                return Results.Ok(new IssuePage
+                {
+                    Issues = result.Issues.Select(issue => new IssueSummary { Number = issue.Number, Title = issue.Title }).ToArray(),
+                    HasNextPage = result.HasNextPage
+                });
+            }, cancellationToken, GitHubOperation.ListIssues);
     }
 
-    private static Task<IResult> GetIssueAsync(Guid id, int number, ClaimsPrincipal user, EmployeeCatalog catalog,
-        GitHubIssues github, IDataProtectionProvider protection, CancellationToken cancellationToken) =>
-        WithConnectionAsync(id, user, catalog, protection, async (repository, token) =>
+    private static Task<IResult> GetIssueAsync(Guid id, int number, ClaimsPrincipal user, IProductRepository products,
+        IGitHubIssues github, IConnectionTokens tokens, CancellationToken cancellationToken) =>
+        WithConnectionAsync(id, user, products, tokens, async (repository, token) =>
         {
             var issue = await github.GetAsync(repository, token, number, cancellationToken);
-            return issue is null ? Results.NotFound() : Results.Ok(issue);
+            return issue is null ? Results.NotFound() : Results.Ok(new IssueDetail
+            {
+                Number = issue.Number,
+                Title = issue.Title,
+                Description = issue.Description,
+                State = issue.IsOpen ? IssueState.Open : IssueState.Closed,
+                Url = issue.Url
+            });
         }, cancellationToken, GitHubOperation.ReadIssue);
 
-    private static async Task<IResult> WithConnectionAsync(Guid id, ClaimsPrincipal user, EmployeeCatalog catalog,
-        IDataProtectionProvider protection, Func<GitHubRepository, string, Task<IResult>> read,
+    private static async Task<IResult> WithConnectionAsync(Guid id, ClaimsPrincipal user, IProductRepository products,
+        IConnectionTokens tokens, Func<GitHubRepository, string, Task<IResult>> read,
         CancellationToken cancellationToken, GitHubOperation operation)
     {
-        var product = await catalog.FindProductAsync(EmployeeId(user), id, cancellationToken);
+        var product = await products.FindForEmployeeAsync(id, EmployeeId(user), cancellationToken);
         if (product is null)
         {
             return Results.NotFound();
@@ -133,13 +136,13 @@ internal static class ProductEndpoints
         string token;
         try
         {
-            token = TokenProtector(protection, id).Unprotect(connection.ProtectedToken);
+            token = tokens.Unprotect(id, connection.ProtectedToken);
         }
         catch (CryptographicException)
         {
             return Error(ProductErrorCode.ConnectionUnavailable, 502);
         }
-        return await CallGitHubAsync(() => read(Repository(connection), token), cancellationToken, operation);
+        return await CallGitHubAsync(() => read(connection.Repository, token), cancellationToken, operation);
     }
 
     private static async Task<IResult> CallGitHubAsync(Func<Task<IResult>> request, CancellationToken cancellationToken,
@@ -169,9 +172,13 @@ internal static class ProductEndpoints
         }
     }
 
+    private static ProductConnection MapProduct(Product product) => new()
+    {
+        Id = product.Id.ToString(),
+        Name = product.Name,
+        RepositoryUrl = product.Connection?.Repository.Url
+    };
+
     private static Guid EmployeeId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    private static GitHubRepository Repository(GitHubConnection connection) => new(connection.Owner, connection.Repository);
-    private static IDataProtector TokenProtector(IDataProtectionProvider provider, Guid productId) =>
-        provider.CreateProtector("GitHub repository token", productId.ToString());
     private static IResult Error(ProductErrorCode code, int status) => Results.Json(new ProductError { Code = code }, statusCode: status);
 }

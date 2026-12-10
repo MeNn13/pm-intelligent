@@ -1,0 +1,17 @@
+.product-form {
+  display: grid;
+  gap: 0.5rem;
+  max-inline-size: 30rem;
+}
+
+.product-form label {
+  margin-block-start: 0.5rem;
+}
+
+.product-form p {
+  margin-block: 0 0.5rem;
+}
+
+.product-form button {
+  justify-self: start;
+}

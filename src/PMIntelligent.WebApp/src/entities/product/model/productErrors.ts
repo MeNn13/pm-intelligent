@@ -1,4 +1,4 @@
-import type { ProductErrorCode } from "./api/generated/client";
+import type { ProductErrorCode } from "../../../shared/api";
 
 const messages: Record<ProductErrorCode, string> = {
   invalidRequest: "Не удалось обработать запрос. Проверьте введённые данные.",
