@@ -19,6 +19,9 @@ import {
 } from "./api/generated/client";
 import { productErrorMessage } from "./productErrors";
 
+type IssuesView = { type: "issues"; state: IssueState; page: number };
+export type ProductView = { type: "connection" } | { type: "issue"; number: number } | IssuesView;
+
 type ReadResponse<T> =
   | { status: 200; data: T }
   | { status: 0 | 400 | 401 | 404 | 409 | 502; data?: unknown };
@@ -53,17 +56,9 @@ function ProductRequest<T>({
   );
 }
 
-export default function Product({
-  product,
-  view,
-  issueId,
-}: {
-  product: CatalogProduct;
-  view?: string;
-  issueId?: string;
-}) {
+export default function Product({ product, view }: { product: CatalogProduct; view: ProductView }) {
   const base = `#products/${product.id}`;
-  const connection = view === "connection";
+  const connection = view.type === "connection";
   return (
     <section aria-labelledby="product-name">
       <h2 id="product-name" tabIndex={-1}>
@@ -113,10 +108,10 @@ export default function Product({
         <div className="product-content">
           {connection ? (
             <Connection id={product.id} />
-          ) : issueId ? (
-            <Issue key={issueId} id={product.id} number={Number(issueId)} />
+          ) : view.type === "issue" ? (
+            <Issue key={view.number} id={product.id} number={view.number} />
           ) : (
-            <Issues id={product.id} base={base} />
+            <Issues id={product.id} base={base} view={view} />
           )}
         </div>
       </SidebarProvider>
@@ -144,14 +139,15 @@ function Connection({ id }: { id: string }) {
   );
 }
 
-function Issues({ id, base }: { id: string; base: string }) {
-  const query = new URLSearchParams(window.location.hash.split("?")[1]);
-  const state: IssueState = query.get("state") === "closed" ? "closed" : "open";
-  const requestedPage = Number(query.get("page") ?? 1);
-  const page =
-    Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 2_147_483_647
-      ? requestedPage
-      : 1;
+function Issues({
+  id,
+  base,
+  view: { state, page },
+}: {
+  id: string;
+  base: string;
+  view: IssuesView;
+}) {
   const listUrl = (target: number, status: IssueState = state) =>
     `${base}/issues?state=${status}&page=${target}`;
   return (

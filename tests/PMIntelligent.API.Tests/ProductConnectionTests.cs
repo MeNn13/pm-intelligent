@@ -51,6 +51,15 @@ public sealed class ProductConnectionTests
         const string repository = "https://github.com/acme/planning";
         const string token = "valid-fixture-token";
 
+        using var malformedJson = new StringContent("{", null, "application/json");
+        using var malformed = await client.PostAsync("/api/products", malformedJson);
+        Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
+        Assert.Contains("\"code\":\"invalidRequest\"", await malformed.Content.ReadAsStringAsync());
+        using var plainBody = new StringContent("product");
+        using var unsupported = await client.PostAsync("/api/products", plainBody);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, unsupported.StatusCode);
+        Assert.Contains("\"code\":\"unsupportedMediaType\"", await unsupported.Content.ReadAsStringAsync());
+
         using var invalidUrl = await client.PostAsJsonAsync("/api/products",
             new { name = "Planning", repositoryUrl = "https://github.com.example/acme/planning", token });
         Assert.Equal(HttpStatusCode.BadRequest, invalidUrl.StatusCode);
@@ -58,7 +67,7 @@ public sealed class ProductConnectionTests
         using var invalid = await client.PostAsJsonAsync("/api/products",
             new { name = "Planning", repositoryUrl = repository, token = "invalid-fixture-token" });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
-        Assert.Equal("githubInvalidToken", (await invalid.Content.ReadFromJsonAsync<ProductError>())!.Code);
+        Assert.Contains("\"code\":\"githubInvalidToken\"", await invalid.Content.ReadAsStringAsync());
         Assert.DoesNotContain("invalid-fixture-token", await invalid.Content.ReadAsStringAsync());
         Assert.Empty((await client.GetFromJsonAsync<CatalogProduct[]>("/api/products"))!);
 
@@ -71,6 +80,10 @@ public sealed class ProductConnectionTests
         Assert.Equal(product.Id, Assert.Single((await client.GetFromJsonAsync<CatalogProduct[]>("/api/products"))!).Id);
         string url = $"/api/products/{product.Id}";
         Assert.Equal(url, created.Headers.Location!.OriginalString);
+
+        using var badPage = await client.GetAsync($"{url}/issues?page=invalid");
+        Assert.Equal(HttpStatusCode.BadRequest, badPage.StatusCode);
+        Assert.Contains("\"code\":\"invalidRequest\"", await badPage.Content.ReadAsStringAsync());
 
         // The API intentionally exposes neither the stored credential nor the membership role in this slice.
         await using var stored = database.CreateCommand("""
@@ -119,7 +132,7 @@ public sealed class ProductConnectionTests
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         using var failed = await client.GetAsync($"{url}/issues?state=closed&page=2");
         Assert.Equal(HttpStatusCode.BadGateway, failed.StatusCode);
-        Assert.Equal("githubRateLimited", (await failed.Content.ReadFromJsonAsync<ProductError>())!.Code);
+        Assert.Contains("\"code\":\"githubRateLimited\"", await failed.Content.ReadAsStringAsync());
     }
 
     private static HttpClient CreateClient(WebApplicationFactory<Program> application, Guid employeeId)

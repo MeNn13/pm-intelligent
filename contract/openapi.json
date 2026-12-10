@@ -78,6 +78,16 @@
           "401": {
             "description": "Access is unauthorized."
           },
+          "415": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Client error",
             "content": {
@@ -110,7 +120,8 @@
                 "$ref": "#/components/schemas/CreateProductRequest"
               }
             }
-          }
+          },
+          "description": "Product and GitHub connection to create."
         },
         "security": [
           {
@@ -129,6 +140,7 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "description": "Product identifier.",
             "schema": {
               "type": "string"
             }
@@ -172,6 +184,7 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "description": "Product identifier.",
             "schema": {
               "type": "string"
             }
@@ -180,6 +193,7 @@
             "name": "state",
             "in": "query",
             "required": false,
+            "description": "The requested issue state. Defaults to open.",
             "schema": {
               "$ref": "#/components/schemas/IssueState"
             },
@@ -189,6 +203,7 @@
             "name": "page",
             "in": "query",
             "required": false,
+            "description": "The page to read from GitHub. Defaults to 1.",
             "schema": {
               "type": "integer",
               "format": "int32",
@@ -265,6 +280,7 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "description": "Product identifier.",
             "schema": {
               "type": "string"
             }
@@ -273,6 +289,7 @@
             "name": "number",
             "in": "path",
             "required": true,
+            "description": "Issue number within the repository.",
             "schema": {
               "type": "integer",
               "format": "int32",
@@ -554,11 +571,33 @@
         ],
         "properties": {
           "code": {
-            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductErrorCode"
+              }
+            ],
             "description": "Application error code."
           }
         },
         "description": "An application error with a stable identifier for display."
+      },
+      "ProductErrorCode": {
+        "type": "string",
+        "enum": [
+          "invalidRequest",
+          "unsupportedMediaType",
+          "invalidProductName",
+          "invalidRepositoryUrl",
+          "invalidToken",
+          "invalidIssuePage",
+          "connectionMissing",
+          "connectionUnavailable",
+          "githubInvalidToken",
+          "githubRepositoryUnavailable",
+          "githubRateLimited",
+          "githubUnavailable"
+        ],
+        "description": "Stable error identifiers for the product API."
       }
     },
     "securitySchemes": {

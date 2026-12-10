@@ -105,7 +105,23 @@ model IssueDetail extends IssueSummary {
 @doc("An application error with a stable identifier for display.")
 model ProductError {
   @doc("Application error code.")
-  code: string;
+  code: ProductErrorCode;
+}
+
+@doc("Stable error identifiers for the product API.")
+enum ProductErrorCode {
+  invalidRequest,
+  unsupportedMediaType,
+  invalidProductName,
+  invalidRepositoryUrl,
+  invalidToken,
+  invalidIssuePage,
+  connectionMissing,
+  connectionUnavailable,
+  githubInvalidToken,
+  githubRepositoryUnavailable,
+  githubRateLimited,
+  githubUnavailable,
 }
 
 @tag("Catalog")
@@ -114,10 +130,11 @@ model ProductError {
 @useAuth(EmployeeSession)
 @route("/api/products")
 @post
-op createProduct(@body input: CreateProductRequest):
+op createProduct(@doc("Product and GitHub connection to create.") @body input: CreateProductRequest):
   { @statusCode statusCode: 201; @body product: ProductConnection; }
   | UnauthorizedResponse
   | { @statusCode statusCode: 400; @body error: ProductError; }
+  | { @statusCode statusCode: 415; @body error: ProductError; }
   | { @statusCode statusCode: 422; @body error: ProductError; }
   | { @statusCode statusCode: 502; @body error: ProductError; };
 
@@ -127,7 +144,7 @@ op createProduct(@body input: CreateProductRequest):
 @useAuth(EmployeeSession)
 @route("/api/products/{id}")
 @get
-op getProduct(@path id: string): ProductConnection | UnauthorizedResponse | NotFoundResponse;
+op getProduct(@doc("Product identifier.") @path id: string): ProductConnection | UnauthorizedResponse | NotFoundResponse;
 
 @tag("Catalog")
 @summary("List repository issues")
@@ -136,9 +153,9 @@ op getProduct(@path id: string): ProductConnection | UnauthorizedResponse | NotF
 @route("/api/products/{id}/issues")
 @get
 op listIssues(
-  @path id: string,
-  @query state?: IssueState,
-  @query @minValue(1) page?: int32,
+  @doc("Product identifier.") @path id: string,
+  @doc("The requested issue state. Defaults to open.") @query state?: IssueState,
+  @doc("The page to read from GitHub. Defaults to 1.") @query @minValue(1) page?: int32,
 ): IssuePage | UnauthorizedResponse | NotFoundResponse
   | { @statusCode statusCode: 400; @body error: ProductError; }
   | { @statusCode statusCode: 409; @body error: ProductError; }
@@ -150,7 +167,10 @@ op listIssues(
 @useAuth(EmployeeSession)
 @route("/api/products/{id}/issues/{number}")
 @get
-op getIssue(@path id: string, @path @minValue(1) number: int32):
+op getIssue(
+  @doc("Product identifier.") @path id: string,
+  @doc("Issue number within the repository.") @path @minValue(1) number: int32,
+):
   IssueDetail | UnauthorizedResponse | NotFoundResponse
   | { @statusCode statusCode: 409; @body error: ProductError; }
   | { @statusCode statusCode: 502; @body error: ProductError; };

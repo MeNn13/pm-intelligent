@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
-test("employee registers locally and signs in again through Keycloak", async ({
+test("employee signs in through Keycloak, connects GitHub and opens an issue", async ({
   page,
   context,
 }) => {
@@ -28,4 +28,25 @@ test("employee registers locally and signs in again through Keycloak", async ({
   await page.locator("#password").fill(password);
   await page.locator("#kc-login").click();
   await expect(empty).toBeVisible();
+
+  await page.getByRole("link", { name: "Добавить продукт" }).press("Enter");
+  await page.getByLabel("Название продукта").fill("PM Intelligent");
+  await page.getByLabel("URL репозитория").fill("https://github.com/MeNn13/pm-intelligent");
+  const token = page.getByLabel("Токен GitHub");
+  await token.fill("invalid-fixture-token");
+  await token.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("GitHub отклонил токен");
+  expect(await (await page.request.get("/api/products")).json()).toEqual([]);
+  await token.fill("fixture-read-token");
+  await token.press("Enter");
+  await page.getByRole("link", { name: "#7 Подключить GitHub и прочитать issue" }).press("Enter");
+  await expect(page.getByText("Сотрудник открывает существующую задачу.")).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "#7 Подключить GitHub и прочитать issue" }),
+  ).toBeVisible();
+  const original = "https://github.com/MeNn13/pm-intelligent/issues/7";
+  await page.route(original, (route) => route.fulfill({ body: "GitHub issue" }));
+  await page.getByRole("link", { name: "Открыть в GitHub" }).press("Enter");
+  await expect(page).toHaveURL(original);
 });

@@ -38,6 +38,10 @@ var api = builder.AddProject<Projects.PMIntelligent_API>("api")
 if (browserTest)
 {
     _ = api.WithEndpoint("http", endpoint => endpoint.Port = null);
+    if (Environment.GetEnvironmentVariable("TEST_GITHUB_ORIGIN") is { } githubOrigin)
+    {
+        _ = api.WithEnvironment("GitHub__TestOrigin", githubOrigin);
+    }
 }
 
 _ = builder.AddViteApp("webapp", "../PMIntelligent.WebApp")

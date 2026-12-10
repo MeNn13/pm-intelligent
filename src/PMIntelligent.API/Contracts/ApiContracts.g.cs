@@ -284,7 +284,8 @@ namespace PMIntelligent.API.Contracts
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("code")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
-        public required string Code { get; set; }
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ProductErrorCode>))]
+        public required ProductErrorCode Code { get; set; }
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
@@ -294,6 +295,51 @@ namespace PMIntelligent.API.Contracts
             get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
             set { _additionalProperties = value; }
         }
+
+    }
+
+    /// <summary>
+    /// Stable error identifiers for the product API.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum ProductErrorCode
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalidRequest")]
+        InvalidRequest = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"unsupportedMediaType")]
+        UnsupportedMediaType = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalidProductName")]
+        InvalidProductName = 2,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalidRepositoryUrl")]
+        InvalidRepositoryUrl = 3,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalidToken")]
+        InvalidToken = 4,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalidIssuePage")]
+        InvalidIssuePage = 5,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"connectionMissing")]
+        ConnectionMissing = 6,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"connectionUnavailable")]
+        ConnectionUnavailable = 7,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"githubInvalidToken")]
+        GithubInvalidToken = 8,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"githubRepositoryUnavailable")]
+        GithubRepositoryUnavailable = 9,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"githubRateLimited")]
+        GithubRateLimited = 10,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"githubUnavailable")]
+        GithubUnavailable = 11,
 
     }
 

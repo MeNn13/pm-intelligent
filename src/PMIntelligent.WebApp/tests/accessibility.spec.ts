@@ -95,6 +95,9 @@ test("employee connects GitHub and opens the original issue with the keyboard", 
   await page.getByRole("link", { name: "Предыдущая" }).press("Enter");
   await page.getByRole("radio", { name: "Открытые" }).press("ArrowRight");
   await expect(page.getByText("На этой странице нет задач.")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Закрытые" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(issue).toBeVisible();
   await page.getByRole("link", { name: "Подключение" }).press("Enter");
   await expect(page.getByRole("link", { name: product.repositoryUrl })).toBeVisible();
   await page.getByRole("link", { name: "Задачи", exact: true }).press("Enter");

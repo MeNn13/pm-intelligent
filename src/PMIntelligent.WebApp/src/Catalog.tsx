@@ -2,11 +2,34 @@ import { Toolbar } from "glisse";
 import { useEffect, useRef, useState } from "react";
 import type { CatalogProduct } from "./api/generated/client";
 import AddProduct from "./AddProduct";
-import Product from "./Product";
+import Product, { type ProductView } from "./Product";
+
+function parseProductView(segments: string[], query: string | undefined): ProductView | undefined {
+  const [view, issueId, extra] = segments;
+  if (extra !== undefined) return;
+  if (view === "connection" && issueId === undefined) return { type: "connection" };
+  if (view !== "issues" && view !== undefined) return;
+  if (issueId !== undefined) {
+    const number = Number(issueId);
+    if (/^[1-9]\d*$/.test(issueId) && number <= 2_147_483_647) return { type: "issue", number };
+    return;
+  }
+  const params = new URLSearchParams(query);
+  const requestedPage = Number(params.get("page") ?? 1);
+  return {
+    type: "issues",
+    state: params.get("state") === "closed" ? "closed" : "open",
+    page:
+      Number.isInteger(requestedPage) && requestedPage > 0 && requestedPage <= 2_147_483_647
+        ? requestedPage
+        : 1,
+  };
+}
 
 export default function Catalog({ products: initialProducts }: { products: CatalogProduct[] }) {
   const [products, setProducts] = useState(initialProducts);
   const [route, setRoute] = useState(window.location.hash);
+  const [path, query] = route.split("?", 2);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     function navigate() {
@@ -16,11 +39,13 @@ export default function Catalog({ products: initialProducts }: { products: Catal
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
   useEffect(() => {
-    if (route) content.current?.querySelector("h2")?.focus();
-  }, [route]);
+    if (path) content.current?.querySelector("h2")?.focus();
+  }, [path]);
 
-  const [, productId, view, issueId] = route.split("/");
-  const product = products.find((entry) => entry.id === productId);
+  const [root, productId, ...segments] = path.split("/");
+  const product =
+    root === "#products" ? products.find((entry) => entry.id === productId) : undefined;
+  const view = product ? parseProductView(segments, query) : undefined;
   return (
     <>
       <nav aria-label="Главное меню">
@@ -34,7 +59,7 @@ export default function Catalog({ products: initialProducts }: { products: Catal
         />
       </nav>
       <div ref={content}>
-        {route === "#products/new" ? (
+        {path === "#products/new" ? (
           <AddProduct
             onCreated={(created) => {
               setProducts((current) =>
@@ -45,8 +70,8 @@ export default function Catalog({ products: initialProducts }: { products: Catal
               }
             }}
           />
-        ) : product ? (
-          <Product key={product.id} product={product} view={view} issueId={issueId} />
+        ) : product && view ? (
+          <Product key={product.id} product={product} view={view} />
         ) : productId ? (
           <section>
             <h2 tabIndex={-1}>Продукт недоступен</h2>

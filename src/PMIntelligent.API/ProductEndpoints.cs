@@ -10,8 +10,28 @@ namespace PMIntelligent.API;
 
 internal static class ProductEndpoints
 {
+    private enum GitHubOperation
+    {
+        Connect,
+        ListIssues,
+        ReadIssue
+    }
+
     public static void MapProductEndpoints(this WebApplication app)
     {
+        _ = app.UseStatusCodePages(async context =>
+        {
+            var http = context.HttpContext;
+            if (http.Request.Path.StartsWithSegments("/api/products")
+                && http.Response.StatusCode is 400 or 415)
+            {
+                var code = http.Response.StatusCode == 400
+                    ? ProductErrorCode.InvalidRequest
+                    : ProductErrorCode.UnsupportedMediaType;
+                http.Response.Headers.CacheControl = "private, no-store";
+                await http.Response.WriteAsJsonAsync(new ProductError { Code = code }, http.RequestAborted);
+            }
+        });
         var products = app.MapGroup("/api/products").RequireAuthorization();
         _ = products.AddEndpointFilter(async (context, next) =>
         {
@@ -40,15 +60,15 @@ internal static class ProductEndpoints
         var repository = GitHubRepository.Parse(input.RepositoryUrl);
         if (string.IsNullOrEmpty(name) || name.Length > 120 || name.Contains('\0'))
         {
-            return Error("invalidProductName", 400);
+            return Error(ProductErrorCode.InvalidProductName, 400);
         }
         if (repository is null)
         {
-            return Error("invalidRepositoryUrl", 400);
+            return Error(ProductErrorCode.InvalidRepositoryUrl, 400);
         }
         if (string.IsNullOrEmpty(token) || token.Length > 512 || token.Any(character => character is < '!' or > '~'))
         {
-            return Error("invalidToken", 400);
+            return Error(ProductErrorCode.InvalidToken, 400);
         }
 
         var id = Guid.NewGuid();
@@ -60,7 +80,7 @@ internal static class ProductEndpoints
                 new GitHubConnection(repository.Owner, repository.Name, protectedToken), cancellationToken);
             return Results.Created($"/api/products/{id}",
                 new ProductConnection { Id = id.ToString(), Name = name, RepositoryUrl = repository.Url });
-        }, cancellationToken, creating: true);
+        }, cancellationToken, GitHubOperation.Connect);
     }
 
     private static async Task<IResult> GetProductAsync(Guid id, ClaimsPrincipal user, EmployeeCatalog catalog,
@@ -81,11 +101,11 @@ internal static class ProductEndpoints
         string issueState = state ?? "open";
         int issuePage = page ?? 1;
         return issueState is not ("open" or "closed") || issuePage < 1
-            ? Task.FromResult(Error("invalidIssuePage", 400))
+            ? Task.FromResult(Error(ProductErrorCode.InvalidIssuePage, 400))
             : WithConnectionAsync(id, user, catalog, protection,
                 async (repository, token) =>
                     Results.Ok(await github.ListAsync(repository, token, issueState, issuePage, cancellationToken)),
-                cancellationToken);
+                cancellationToken, GitHubOperation.ListIssues);
     }
 
     private static Task<IResult> GetIssueAsync(Guid id, int number, ClaimsPrincipal user, EmployeeCatalog catalog,
@@ -94,11 +114,11 @@ internal static class ProductEndpoints
         {
             var issue = await github.GetAsync(repository, token, number, cancellationToken);
             return issue is null ? Results.NotFound() : Results.Ok(issue);
-        }, cancellationToken, readingIssue: true);
+        }, cancellationToken, GitHubOperation.ReadIssue);
 
     private static async Task<IResult> WithConnectionAsync(Guid id, ClaimsPrincipal user, EmployeeCatalog catalog,
         IDataProtectionProvider protection, Func<GitHubRepository, string, Task<IResult>> read,
-        CancellationToken cancellationToken, bool readingIssue = false)
+        CancellationToken cancellationToken, GitHubOperation operation)
     {
         var product = await catalog.FindProductAsync(EmployeeId(user), id, cancellationToken);
         if (product is null)
@@ -107,7 +127,7 @@ internal static class ProductEndpoints
         }
         if (product.Connection is not { } connection)
         {
-            return Error("connectionMissing", 409);
+            return Error(ProductErrorCode.ConnectionMissing, 409);
         }
 
         string token;
@@ -117,13 +137,13 @@ internal static class ProductEndpoints
         }
         catch (CryptographicException)
         {
-            return Error("connectionUnavailable", 502);
+            return Error(ProductErrorCode.ConnectionUnavailable, 502);
         }
-        return await CallGitHubAsync(() => read(Repository(connection), token), cancellationToken, readingIssue: readingIssue);
+        return await CallGitHubAsync(() => read(Repository(connection), token), cancellationToken, operation);
     }
 
     private static async Task<IResult> CallGitHubAsync(Func<Task<IResult>> request, CancellationToken cancellationToken,
-        bool creating = false, bool readingIssue = false)
+        GitHubOperation operation)
     {
         try
         {
@@ -131,20 +151,21 @@ internal static class ProductEndpoints
         }
         catch (GitHubRequestException error)
         {
+            int credentialsErrorStatus = operation == GitHubOperation.Connect ? 422 : 502;
             return error.Status switch
             {
-                _ when error.RateLimited => Error("githubRateLimited", 502),
-                HttpStatusCode.NotFound or HttpStatusCode.Gone when readingIssue => Results.NotFound(),
-                HttpStatusCode.Unauthorized => Error("githubInvalidToken", creating ? 422 : 502),
+                _ when error.RateLimited => Error(ProductErrorCode.GithubRateLimited, 502),
+                HttpStatusCode.NotFound or HttpStatusCode.Gone when operation == GitHubOperation.ReadIssue => Results.NotFound(),
+                HttpStatusCode.Unauthorized => Error(ProductErrorCode.GithubInvalidToken, credentialsErrorStatus),
                 HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Gone
-                    => Error("githubRepositoryUnavailable", creating ? 422 : 502),
-                _ => Error("githubUnavailable", 502)
+                    => Error(ProductErrorCode.GithubRepositoryUnavailable, credentialsErrorStatus),
+                _ => Error(ProductErrorCode.GithubUnavailable, 502)
             };
         }
         catch (Exception error) when (error is JsonException or HttpRequestException
             || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            return Error("githubUnavailable", 502);
+            return Error(ProductErrorCode.GithubUnavailable, 502);
         }
     }
 
@@ -152,5 +173,5 @@ internal static class ProductEndpoints
     private static GitHubRepository Repository(GitHubConnection connection) => new(connection.Owner, connection.Repository);
     private static IDataProtector TokenProtector(IDataProtectionProvider provider, Guid productId) =>
         provider.CreateProtector("GitHub repository token", productId.ToString());
-    private static IResult Error(string code, int status) => Results.Json(new ProductError { Code = code }, statusCode: status);
+    private static IResult Error(ProductErrorCode code, int status) => Results.Json(new ProductError { Code = code }, statusCode: status);
 }

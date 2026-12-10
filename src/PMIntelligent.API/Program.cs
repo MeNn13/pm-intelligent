@@ -13,6 +13,7 @@ using PMIntelligent.Infrastructure;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 var protection = builder.Services.AddDataProtection().SetApplicationName("PMIntelligent");
 if (builder.Configuration["Catalog:KeyRingPath"] is { Length: > 0 } keyRingPath)
 {
@@ -20,7 +21,15 @@ if (builder.Configuration["Catalog:KeyRingPath"] is { Length: > 0 } keyRingPath)
 }
 builder.Services.AddHttpClient<GitHubIssues>(client =>
 {
-    client.BaseAddress = new Uri("https://api.github.com/");
+    var origin = new Uri("https://api.github.com/");
+    if (builder.Environment.IsDevelopment()
+        && Uri.TryCreate(builder.Configuration["GitHub:TestOrigin"], UriKind.Absolute, out var testOrigin)
+        && testOrigin.IsLoopback
+        && testOrigin.Scheme == Uri.UriSchemeHttp)
+    {
+        origin = testOrigin;
+    }
+    client.BaseAddress = origin;
     client.Timeout = TimeSpan.FromSeconds(15);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("PM-Intelligent");
     client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");

@@ -101,16 +101,40 @@ export interface ProductConnection {
 }
 
 /**
+ * Stable error identifiers for the product API.
+ */
+export type ProductErrorCode = (typeof ProductErrorCode)[keyof typeof ProductErrorCode];
+
+export const ProductErrorCode = {
+  invalidRequest: "invalidRequest",
+  unsupportedMediaType: "unsupportedMediaType",
+  invalidProductName: "invalidProductName",
+  invalidRepositoryUrl: "invalidRepositoryUrl",
+  invalidToken: "invalidToken",
+  invalidIssuePage: "invalidIssuePage",
+  connectionMissing: "connectionMissing",
+  connectionUnavailable: "connectionUnavailable",
+  githubInvalidToken: "githubInvalidToken",
+  githubRepositoryUnavailable: "githubRepositoryUnavailable",
+  githubRateLimited: "githubRateLimited",
+  githubUnavailable: "githubUnavailable",
+} as const;
+
+/**
  * An application error with a stable identifier for display.
  */
 export interface ProductError {
   /** Application error code. */
-  code: string;
+  code: ProductErrorCode;
 }
 
 export type ListIssuesParams = {
+  /** The requested issue state. Defaults to open. */
   state?: IssueState;
-  /** @minimum 1 */
+  /**
+   * The page to read from GitHub. Defaults to 1.
+   * @minimum 1
+   */
   page?: number;
 };
 
@@ -203,6 +227,11 @@ export type createProductResponse401 = {
   status: 401;
 };
 
+export type createProductResponse415 = {
+  data: ProductError;
+  status: 415;
+};
+
 export type createProductResponse422 = {
   data: ProductError;
   status: 422;
@@ -219,6 +248,7 @@ export type createProductResponseSuccess = createProductResponse201 & {
 export type createProductResponseError = (
   | createProductResponse400
   | createProductResponse401
+  | createProductResponse415
   | createProductResponse422
   | createProductResponse502
 ) & {
