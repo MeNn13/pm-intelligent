@@ -1,8 +1,8 @@
 namespace PMIntelligent.Domain;
 
-public sealed class Employee
+public sealed class EmployeeEntity
 {
-    public Employee(string issuer, string subject)
+    public EmployeeEntity(string issuer, string subject)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(issuer);
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);

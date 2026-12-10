@@ -1,8 +1,8 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace PMIntelligent.Infrastructure.Migrations
+namespace PMIntelligent.Infrastructure.Data.Migrations
 {
     /// <inheritdoc />
     public partial class AlignProductOwnership : Migration

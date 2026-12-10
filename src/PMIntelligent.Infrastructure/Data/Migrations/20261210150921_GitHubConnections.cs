@@ -1,9 +1,9 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace PMIntelligent.Infrastructure.Migrations
+namespace PMIntelligent.Infrastructure.Data.Migrations
 {
     /// <inheritdoc />
     public partial class GitHubConnections : Migration

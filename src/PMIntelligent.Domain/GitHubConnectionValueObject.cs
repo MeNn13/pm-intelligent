@@ -2,16 +2,16 @@ using System.Text.RegularExpressions;
 
 namespace PMIntelligent.Domain;
 
-public sealed record GitHubConnection
+public sealed record GitHubConnectionValueObject
 {
-    private GitHubConnection(string owner, string repositoryName, string protectedToken)
+    private GitHubConnectionValueObject(string owner, string repositoryName, string protectedToken)
     {
         Owner = owner;
         RepositoryName = repositoryName;
         ProtectedToken = protectedToken;
     }
 
-    public GitHubConnection(GitHubRepository repository, string protectedToken)
+    public GitHubConnectionValueObject(GitHubRepositoryValueObject repository, string protectedToken)
         : this(repository.Owner, repository.Name, protectedToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(protectedToken);
@@ -20,14 +20,14 @@ public sealed record GitHubConnection
     public string Owner { get; }
     public string RepositoryName { get; }
     public string ProtectedToken { get; }
-    public GitHubRepository Repository => new(Owner, RepositoryName);
+    public GitHubRepositoryValueObject Repository => new(Owner, RepositoryName);
 
     public override string ToString() => Repository.Url;
 }
 
-public sealed partial record GitHubRepository
+public sealed partial record GitHubRepositoryValueObject
 {
-    internal GitHubRepository(string owner, string name)
+    internal GitHubRepositoryValueObject(string owner, string name)
     {
         Owner = owner;
         Name = name;
@@ -37,7 +37,7 @@ public sealed partial record GitHubRepository
     public string Name { get; }
     public string Url => $"https://github.com/{Owner}/{Name}";
 
-    public static GitHubRepository? Parse(string? url)
+    public static GitHubRepositoryValueObject? Parse(string? url)
     {
         var match = RepositoryUrl().Match(url?.Trim() ?? "");
         if (!match.Success)

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using PMIntelligent.API.Contracts;
-using PMIntelligent.Domain;
+using PMIntelligent.Application;
 using Testcontainers.PostgreSql;
 using Xunit;
 
@@ -51,8 +51,8 @@ public sealed class ProductConnectionTests
         var concurrentSignIns = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
         {
             await using var scope = application.Services.CreateAsyncScope();
-            var repository = scope.ServiceProvider.GetRequiredService<IEmployeeRepository>();
-            return await repository.ResolveIdentityAsync("test", "concurrent-employee", CancellationToken.None);
+            var identity = scope.ServiceProvider.GetRequiredService<ResolveEmployeeIdentity>();
+            return await identity.ExecuteAsync("test", "concurrent-employee", CancellationToken.None);
         }));
         _ = Assert.Single(concurrentSignIns.Distinct());
 
@@ -71,6 +71,7 @@ public sealed class ProductConnectionTests
         using var invalidUrl = await client.PostAsJsonAsync("/api/products",
             new { name = "Planning", repositoryUrl = "https://github.com.example/acme/planning", token });
         Assert.Equal(HttpStatusCode.BadRequest, invalidUrl.StatusCode);
+        Assert.Contains("\"code\":\"invalidRepositoryUrl\"", await invalidUrl.Content.ReadAsStringAsync());
 
         using var invalid = await client.PostAsJsonAsync("/api/products",
             new { name = "Planning", repositoryUrl = repository, token = "invalid-fixture-token" });
@@ -92,6 +93,9 @@ public sealed class ProductConnectionTests
         using var badPage = await client.GetAsync($"{url}/issues?page=invalid");
         Assert.Equal(HttpStatusCode.BadRequest, badPage.StatusCode);
         Assert.Contains("\"code\":\"invalidRequest\"", await badPage.Content.ReadAsStringAsync());
+        using var badState = await client.GetAsync($"{url}/issues?state=all");
+        Assert.Equal(HttpStatusCode.BadRequest, badState.StatusCode);
+        Assert.Contains("\"code\":\"invalidIssuePage\"", await badState.Content.ReadAsStringAsync());
 
         // The API intentionally exposes neither the stored credential nor the membership role in this slice.
         await using var stored = database.CreateCommand("""

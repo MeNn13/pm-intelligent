@@ -1,10 +1,10 @@
 namespace PMIntelligent.Domain;
 
-public sealed class Product
+public sealed class ProductAggregate
 {
-    private readonly List<ProductMembership> _memberships = [];
+    private readonly List<ProductMembershipEntity> _memberships = [];
 
-    private Product(Guid id, string name)
+    private ProductAggregate(Guid id, string name)
     {
         Id = id;
         Name = name;
@@ -12,8 +12,8 @@ public sealed class Product
 
     public Guid Id { get; }
     public string Name { get; }
-    public IReadOnlyCollection<ProductMembership> Memberships => _memberships.AsReadOnly();
-    public GitHubConnection? Connection { get; private set; }
+    public IReadOnlyCollection<ProductMembershipEntity> Memberships => _memberships.AsReadOnly();
+    public GitHubConnectionValueObject? Connection { get; private set; }
 
     public static string? NormalizeName(string? name)
     {
@@ -21,7 +21,7 @@ public sealed class Product
         return normalized is { Length: > 0 and <= 120 } && !normalized.Contains('\0') ? normalized : null;
     }
 
-    public static Product Create(Guid id, string name, Guid administratorId, GitHubConnection connection)
+    public static ProductAggregate Create(Guid id, string name, Guid administratorId, GitHubConnectionValueObject connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
         if (id == Guid.Empty || administratorId == Guid.Empty)
@@ -29,18 +29,18 @@ public sealed class Product
             throw new ArgumentException("A product and its first administrator must have identities.");
         }
 
-        var product = new Product(id, NormalizeName(name) ?? throw new ArgumentException("Invalid product name.", nameof(name)))
+        var product = new ProductAggregate(id, NormalizeName(name) ?? throw new ArgumentException("Invalid product name.", nameof(name)))
         {
             Connection = connection
         };
-        product._memberships.Add(new ProductMembership(administratorId, ProductRole.Admin));
+        product._memberships.Add(new ProductMembershipEntity(administratorId, ProductRole.Admin));
         return product;
     }
 }
 
-public sealed class ProductMembership
+public sealed class ProductMembershipEntity
 {
-    internal ProductMembership(Guid employeeId, ProductRole role)
+    internal ProductMembershipEntity(Guid employeeId, ProductRole role)
     {
         EmployeeId = employeeId;
         Role = role;
@@ -56,5 +56,3 @@ public enum ProductRole
     Editor,
     Admin
 }
-
-public sealed record ProductSummary(Guid Id, string Name);

@@ -10,7 +10,7 @@ namespace PMIntelligent.Infrastructure;
 
 public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
 {
-    public async Task<RepositoryIssuePage> ListAsync(GitHubRepository repository, string token, string state, int page,
+    public async Task<RepositoryIssuePage> ListAsync(GitHubRepositoryValueObject repository, string token, string state, int page,
         CancellationToken cancellationToken)
     {
         using var response = await SendAsync(repository, token,
@@ -24,7 +24,7 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
             .Select(issue => new RepositoryIssueSummary(issue.Number, issue.Title)).ToArray(), hasNextPage);
     }
 
-    public async Task<RepositoryIssue?> GetAsync(GitHubRepository repository, string token, int number,
+    public async Task<RepositoryIssue?> GetAsync(GitHubRepositoryValueObject repository, string token, int number,
         CancellationToken cancellationToken)
     {
         using var response = await SendAsync(repository, token, $"issues/{number}", cancellationToken);
@@ -40,7 +40,7 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
             $"{repository.Url}/issues/{issue.Number}");
     }
 
-    private async Task<HttpResponseMessage> SendAsync(GitHubRepository repository, string token, string path,
+    private async Task<HttpResponseMessage> SendAsync(GitHubRepositoryValueObject repository, string token, string path,
         CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"repos/{repository.Owner}/{repository.Name}/{path}");

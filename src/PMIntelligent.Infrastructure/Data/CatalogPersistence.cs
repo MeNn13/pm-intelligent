@@ -1,20 +1,20 @@
 using System.Data;
+using Ardalis.Specification;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
-using PMIntelligent.Domain;
-using PMIntelligent.Infrastructure.Migrations;
+using PMIntelligent.Infrastructure.Data.Migrations;
 
-namespace PMIntelligent.Infrastructure;
+namespace PMIntelligent.Infrastructure.Data;
 
 public static class CatalogPersistence
 {
     public static void AddCatalogPersistence(this IServiceCollection services, Func<string> connectionString)
     {
         _ = services.AddDbContext<CatalogDbContext>(options => options.UseNpgsql(connectionString()));
-        _ = services.AddScoped<IEmployeeRepository, EmployeeRepository>();
-        _ = services.AddScoped<IProductRepository, ProductRepository>();
+        _ = services.AddScoped(typeof(IRepositoryBase<>), typeof(EfRepository<>));
+        _ = services.AddScoped(typeof(IReadRepositoryBase<>), typeof(EfRepository<>));
     }
 
     public static async Task MigrateCatalogAsync(this IServiceProvider services, CancellationToken cancellationToken = default)

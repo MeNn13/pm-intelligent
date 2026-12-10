@@ -1,17 +1,24 @@
+using Ardalis.Specification;
+using FluentResults;
 using PMIntelligent.Domain;
 
 namespace PMIntelligent.Application;
 
-public sealed class ConnectProduct(IProductRepository products, IGitHubIssues github, IConnectionTokens tokens)
+public sealed class ConnectProduct(IRepositoryBase<ProductAggregate> products, IGitHubIssues github, IConnectionTokens tokens)
 {
-    public async Task<Product> ExecuteAsync(Guid employeeId, string name, GitHubRepository repository, string token,
+    public async Task<Result<ProductAggregate>> ExecuteAsync(Guid employeeId, string name, GitHubRepositoryValueObject repository, string token,
         CancellationToken cancellationToken)
     {
-        _ = await github.ListAsync(repository, token, "open", 1, cancellationToken);
+        var access = await GitHubTracking.RequestAsync(
+            () => github.ListAsync(repository, token, "open", 1, cancellationToken), cancellationToken);
+        if (access.IsFailed)
+        {
+            return access.ToResult<ProductAggregate>();
+        }
 
         var productId = Guid.NewGuid();
-        var connection = new GitHubConnection(repository, tokens.Protect(productId, token));
-        var product = Product.Create(productId, name, employeeId, connection);
-        return await products.AddAsync(product, cancellationToken);
+        var connection = new GitHubConnectionValueObject(repository, tokens.Protect(productId, token));
+        var product = ProductAggregate.Create(productId, name, employeeId, connection);
+        return Result.Ok(await products.AddAsync(product, cancellationToken));
     }
 }

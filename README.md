@@ -29,7 +29,10 @@ GitLab. Целевой пользовательский сценарий выг�
 
 ## Стек
 
-- Серверная часть — .NET 10.
+- Серверная часть — .NET 10, FastEndpoints, FluentValidation и FluentResults.
+- Хранение — PostgreSQL, EF Core и Ardalis.Specification.
+- Логи API — структурированный JSON в stdout через Serilog. Уровни задаются
+  в секции `Serilog` файла `appsettings.json`.
 - Веб-интерфейс — React в стиле Apple Liquid Glass.
 
 ## Установка и запуск

@@ -1,0 +1,78 @@
+using Ardalis.Specification;
+using FastEndpoints;
+using FluentValidation;
+using PMIntelligent.API.Contracts;
+using PMIntelligent.Application;
+using PMIntelligent.Domain;
+
+namespace PMIntelligent.API.Endpoints;
+
+internal sealed class ListProductsEndpoint : EndpointWithoutRequest<IResult>
+{
+    public override void Configure() => Get("/api/products");
+
+    public override async Task HandleAsync(CancellationToken cancellationToken)
+    {
+        var products = Resolve<IReadRepositoryBase<ProductAggregate>>();
+        var catalog = await products.ListAsync(new ProductCatalogForEmployee(ProductHttp.EmployeeId(User)), cancellationToken);
+        _ = await Send.ResultAsync(Results.Ok(catalog.Select(product => new CatalogProduct
+        {
+            Id = product.Id.ToString(),
+            Name = product.Name
+        })));
+    }
+}
+
+internal sealed class GetProductEndpoint : EndpointWithoutRequest<IResult>
+{
+    public override void Configure() => Get("/api/products/{id:guid}");
+
+    public override async Task HandleAsync(CancellationToken cancellationToken)
+    {
+        var products = Resolve<IReadRepositoryBase<ProductAggregate>>();
+        var product = await products.SingleOrDefaultAsync(
+            new ProductForEmployee(Route<Guid>("id"), ProductHttp.EmployeeId(User)), cancellationToken);
+        _ = await Send.ResultAsync(product is null ? Results.NotFound() : Results.Ok(ProductHttp.MapProduct(product)));
+    }
+}
+
+internal sealed class CreateProductInput
+{
+    [FromBody]
+    public CreateProductRequest? Body { get; set; }
+}
+
+internal sealed class CreateProductValidator : Validator<CreateProductInput>
+{
+    public CreateProductValidator()
+    {
+        _ = RuleFor(input => input.Body).NotNull().WithErrorCode(nameof(ProductErrorCode.InvalidRequest)).DependentRules(() =>
+        {
+            _ = RuleFor(input => input.Body!.Name).Must(name => ProductAggregate.NormalizeName(name) is not null)
+                .WithErrorCode(nameof(ProductErrorCode.InvalidProductName));
+            _ = RuleFor(input => input.Body!.RepositoryUrl).Must(url => GitHubRepositoryValueObject.Parse(url) is not null)
+                .WithErrorCode(nameof(ProductErrorCode.InvalidRepositoryUrl));
+            _ = RuleFor(input => input.Body!.Token)
+                .Must(token => token?.Trim() is { Length: > 0 and <= 512 } value
+                    && value.All(character => character is >= '!' and <= '~'))
+                .WithErrorCode(nameof(ProductErrorCode.InvalidToken));
+        });
+    }
+}
+
+internal sealed class CreateProductEndpoint : Endpoint<CreateProductInput, IResult>
+{
+    public override void Configure() => Post("/api/products");
+
+    public override async Task HandleAsync(CreateProductInput input, CancellationToken cancellationToken)
+    {
+        var connectProduct = Resolve<ConnectProduct>();
+        var body = input.Body!;
+        var repository = GitHubRepositoryValueObject.Parse(body.RepositoryUrl)!;
+        var result = await connectProduct.ExecuteAsync(ProductHttp.EmployeeId(User), body.Name, repository,
+            body.Token.Trim(), cancellationToken);
+        _ = await Send.ResultAsync(result.IsFailed
+            ? ProductHttp.Error(result.Errors[0], invalidConnectionStatus: 422)
+            : Results.Created($"/api/products/{result.Value.Id}", ProductHttp.MapProduct(result.Value)));
+    }
+}
