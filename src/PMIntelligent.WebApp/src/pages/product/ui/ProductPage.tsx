@@ -275,7 +275,9 @@ function Issue({ id, number }: { id: string; number: number }) {
           </h3>
           <p>{issue.state === "open" ? "Открыта" : "Закрыта"}</p>
           <p className="issue-description">{issue.description || "У задачи нет описания."}</p>
-          <a href={issue.url}>Открыть в GitHub</a>
+          <a href={issue.url}>
+            {issue.url.startsWith("https://github.com/") ? "Открыть в GitHub" : "Открыть в GitLab"}
+          </a>
         </article>
       )}
     </ProductRequest>

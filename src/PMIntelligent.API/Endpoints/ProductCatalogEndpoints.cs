@@ -4,6 +4,7 @@ using FluentValidation;
 using PMIntelligent.API.Contracts;
 using PMIntelligent.Application;
 using PMIntelligent.Domain;
+using PMIntelligent.Infrastructure;
 
 namespace PMIntelligent.API.Endpoints;
 
@@ -45,13 +46,15 @@ internal sealed class CreateProductInput
 
 internal sealed class CreateProductValidator : Validator<CreateProductInput>
 {
-    public CreateProductValidator()
+    public CreateProductValidator(GitLabServers gitlab)
     {
         _ = RuleFor(input => input.Body).NotNull().WithErrorCode(nameof(ProductErrorCode.InvalidRequest)).DependentRules(() =>
         {
             _ = RuleFor(input => input.Body!.Name).Must(name => ProductAggregate.NormalizeName(name) is not null)
                 .WithErrorCode(nameof(ProductErrorCode.InvalidProductName));
-            _ = RuleFor(input => input.Body!.RepositoryUrl).Must(url => GitHubRepositoryValueObject.Parse(url) is not null)
+            _ = RuleFor(input => input.Body!.RepositoryUrl)
+                .Must(url => RepositoryValueObject.Parse(url) is { } repository
+                    && (repository.Provider == RepositoryProvider.GitHub || gitlab.Allows(repository)))
                 .WithErrorCode(nameof(ProductErrorCode.InvalidRepositoryUrl));
             _ = RuleFor(input => input.Body!.Token)
                 .Must(token => token?.Trim() is { Length: > 0 and <= 512 } value
@@ -70,7 +73,7 @@ internal sealed class CreateProductEndpoint : Endpoint<CreateProductInput, IResu
         var connectProduct = Resolve<ConnectProduct>();
         var employeeId = ProductHttp.EmployeeId(User);
         var body = input.Body!;
-        var repository = GitHubRepositoryValueObject.Parse(body.RepositoryUrl)!;
+        var repository = RepositoryValueObject.Parse(body.RepositoryUrl)!;
         var result = await connectProduct.ExecuteAsync(employeeId, body.Name, repository,
             body.Token.Trim(), cancellationToken);
         _ = await Send.ResultAsync(result.IsFailed

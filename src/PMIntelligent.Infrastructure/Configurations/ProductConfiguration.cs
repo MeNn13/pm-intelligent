@@ -32,14 +32,13 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<ProductAgg
             .HasConstraintName("product_memberships_employee_id_fkey").OnDelete(DeleteBehavior.NoAction);
     }
 
-    private static void ConfigureConnection(OwnedNavigationBuilder<ProductAggregate, GitHubConnectionValueObject> connection)
+    private static void ConfigureConnection(OwnedNavigationBuilder<ProductAggregate, RepositoryConnectionValueObject> connection)
     {
-        _ = connection.ToTable("github_connections");
-        _ = connection.WithOwner().HasForeignKey("ProductId").HasConstraintName("github_connections_product_id_fkey");
+        _ = connection.ToTable("repository_connections");
+        _ = connection.WithOwner().HasForeignKey("ProductId").HasConstraintName("repository_connections_product_id_fkey");
         _ = connection.Property<Guid>("ProductId").HasColumnName("product_id");
-        _ = connection.HasKey("ProductId").HasName("github_connections_pkey");
-        _ = connection.Property(entry => entry.Owner).HasColumnName("owner").IsRequired();
-        _ = connection.Property(entry => entry.RepositoryName).HasColumnName("repository").IsRequired();
+        _ = connection.HasKey("ProductId").HasName("repository_connections_pkey");
+        _ = connection.Property(entry => entry.RepositoryUrl).HasColumnName("repository_url").IsRequired();
         _ = connection.Property(entry => entry.ProtectedToken).HasColumnName("protected_token").IsRequired();
         _ = connection.Ignore(entry => entry.Repository);
     }

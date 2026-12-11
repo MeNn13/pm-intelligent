@@ -18,6 +18,72 @@ namespace PMIntelligent.API.Tests;
 
 public sealed class ProductConnectionTests
 {
+    [Theory]
+    [InlineData("https://gitlab.com")]
+    [InlineData("https://git.company.test:8443")]
+    [InlineData("https://git.company.test:8443/tools/~gitlab")]
+    public async Task EmployeeConnectsNestedGitLabProjectAndReadsIssues(string serverUrl)
+    {
+        await using var postgres = new PostgreSqlBuilder("postgres:18.3")
+            .WithLabel("io.pm-intelligent.project", "pm-intelligent").Build();
+        await postgres.StartAsync();
+        using var original = new WebApplicationFactory<Program>();
+        using var configured = ConfigureApplication(original, postgres);
+        using var application = configured.WithWebHostBuilder(builder =>
+        {
+            _ = builder.UseSetting("GitLab:AllowedBaseUrls:0", "https://git.company.test:8443");
+            _ = builder.UseSetting("GitLab:AllowedBaseUrls:1", "https://git.company.test:8443/tools/~gitlab");
+            _ = builder.ConfigureServices(services => services.AddHttpClient("GitLabIssues")
+                .ConfigurePrimaryHttpMessageHandler(() => new GitLabFixture(new Uri(serverUrl))));
+        });
+        await using var scope = application.Services.CreateAsyncScope();
+        var identity = scope.ServiceProvider.GetRequiredService<ResolveEmployeeIdentity>();
+        var creator = await identity.ExecuteAsync("test", "creator", CancellationToken.None);
+        var colleague = await identity.ExecuteAsync("test", "colleague", CancellationToken.None);
+        using var client = CreateClient(application, creator);
+        using var reader = CreateClient(application, colleague);
+        const string token = "valid-fixture-token";
+        string repositoryUrl = $"{serverUrl}/acme/platform/planning";
+
+        using var invalid = await client.PostAsJsonAsync("/api/products",
+            new { name = "Planning", repositoryUrl, token = "expired-fixture-token" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        var error = (await invalid.Content.ReadFromJsonAsync<ProductError>())!;
+        Assert.Equal(ProductErrorCode.GithubInvalidToken, error.Code);
+        Assert.Equal(ProductErrorProvider.Gitlab, error.Provider);
+        Assert.DoesNotContain("expired-fixture-token", await invalid.Content.ReadAsStringAsync());
+        Assert.Empty((await client.GetFromJsonAsync<CatalogProduct[]>("/api/products"))!);
+
+        using var created = await client.PostAsJsonAsync("/api/products", new { name = "Planning", repositoryUrl, token });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.DoesNotContain(token, await created.Content.ReadAsStringAsync());
+        var product = (await created.Content.ReadFromJsonAsync<ProductConnection>())!;
+        Assert.Equal(repositoryUrl, product.RepositoryUrl);
+        Assert.Equal(ProductRole.Admin, product.Role);
+        string url = $"/api/products/{product.Id}";
+        using var forbidden = await reader.GetAsync($"{url}/issues/8");
+        Assert.Equal(HttpStatusCode.NotFound, forbidden.StatusCode);
+        using var grant = await SetRoleAsync(client, product.Id, colleague, "reader");
+        Assert.True(grant.IsSuccessStatusCode);
+
+        var open = (await reader.GetFromJsonAsync<IssuePage>($"{url}/issues"))!;
+        Assert.Equal(7, Assert.Single(open.Issues).Number);
+        Assert.True(open.HasNextPage);
+        var second = (await reader.GetFromJsonAsync<IssuePage>($"{url}/issues?page=2"))!;
+        Assert.Equal(9, Assert.Single(second.Issues).Number);
+        Assert.False(second.HasNextPage);
+        var closed = (await reader.GetFromJsonAsync<IssuePage>($"{url}/issues?state=closed"))!;
+        Assert.Equal(8, Assert.Single(closed.Issues).Number);
+
+        var issue = (await reader.GetFromJsonAsync<IssueDetail>($"{url}/issues/8"))!;
+        Assert.Equal(8, issue.Number);
+        Assert.Equal(IssueState.Closed, issue.State);
+        Assert.Equal("Confirm release date", issue.Description);
+        Assert.Equal($"{repositoryUrl}/-/issues/8", issue.Url);
+        using var missing = await reader.GetAsync($"{url}/issues/99");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
     [Fact]
     public async Task EmployeeConnectsRepositoryAndReadsIssuesWithProductMembership()
     {
@@ -91,7 +157,7 @@ public sealed class ProductConnectionTests
         // The connection's credential is encrypted at rest.
         await using var stored = database.CreateCommand("""
             SELECT role, protected_token FROM product_memberships
-            JOIN github_connections USING (product_id)
+            JOIN repository_connections USING (product_id)
             WHERE product_id = $1 AND employee_id = $2
             """);
         _ = stored.Parameters.AddWithValue(Guid.Parse(product.Id));
@@ -333,5 +399,49 @@ public sealed class ProductConnectionTests
         {
             Content = new StringContent(content, null, "application/json")
         };
+    }
+
+    private sealed class GitLabFixture(Uri server) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string path = $"{server.AbsolutePath.TrimEnd('/')}/api/v4/projects/acme%2Fplatform%2Fplanning/issues";
+            const string first = """{"id":7000,"iid":7,"title":"Planning","state":"opened"}""";
+            const string second = """{"id":9000,"iid":9,"title":"Roadmap","state":"opened"}""";
+            const string closed = """{"id":8000,"iid":8,"title":"Release","state":"closed","description":"Confirm release date"}""";
+            var uri = request.RequestUri!;
+            Assert.Equal(server.GetLeftPart(UriPartial.Authority), uri.GetLeftPart(UriPartial.Authority));
+            Assert.StartsWith(path, uri.AbsolutePath);
+            if (Assert.Single(request.Headers.GetValues("PRIVATE-TOKEN")) != "valid-fixture-token")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                {
+                    Content = new StringContent("expired-fixture-token")
+                });
+            }
+
+            string? json = (uri.AbsolutePath[path.Length..], uri.Query) switch
+            {
+                ("", "?state=opened&per_page=30&page=1") => $"[{first}]",
+                ("", "?state=opened&per_page=30&page=2") => $"[{second}]",
+                ("", "?state=closed&per_page=30&page=1") => $"[{closed}]",
+                ("/8", "") => closed,
+                _ => null
+            };
+            if (json is null)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            }
+
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, null, "application/json")
+            };
+            if (uri.Query == "?state=opened&per_page=30&page=1")
+            {
+                response.Headers.Add("X-Next-Page", "2");
+            }
+            return Task.FromResult(response);
+        }
     }
 }

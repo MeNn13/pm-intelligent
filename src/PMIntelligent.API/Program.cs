@@ -30,6 +30,7 @@ if (builder.Configuration["Catalog:KeyRingPath"] is { Length: > 0 } keyRingPath)
 builder.Services.AddSingleton<IConnectionTokens, ConnectionTokens>();
 builder.Services.AddScoped<ConnectProduct>();
 builder.Services.AddScoped<ReadProductIssues>();
+builder.Services.AddScoped<RepositoryTracking>();
 builder.Services.AddScoped<ManageProductAccess>();
 builder.Services.AddScoped<ResolveEmployeeIdentity>();
 builder.Services.AddHttpClient<IGitHubIssues, GitHubIssues>("GitHubIssues", client =>
@@ -52,6 +53,24 @@ builder.Services.AddHttpClient<IGitHubIssues, GitHubIssues>("GitHubIssues", clie
     AllowAutoRedirect = false,
     UseCookies = false
 }).RedactLoggedHeaders(["Authorization"]);
+builder.Services.AddSingleton(new GitLabServers(
+    builder.Configuration.GetSection("GitLab:AllowedBaseUrls").Get<string[]>() ?? []));
+builder.Services.AddHttpClient<IGitLabIssues, GitLabIssues>("GitLabIssues", client =>
+{
+    if (builder.Environment.IsDevelopment()
+        && Uri.TryCreate(builder.Configuration["GitLab:TestOrigin"], UriKind.Absolute, out var testOrigin)
+        && testOrigin.IsLoopback
+        && testOrigin.Scheme == Uri.UriSchemeHttp)
+    {
+        client.BaseAddress = testOrigin;
+    }
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
+}).RedactLoggedHeaders(["PRIVATE-TOKEN"]);
 builder.Services.AddCatalogPersistence(() => builder.Configuration.GetConnectionString("catalog")
     ?? throw new InvalidOperationException("Missing catalog connection string"));
 builder.Services.AddMemoryCache();

@@ -78,37 +78,6 @@ namespace PMIntelligent.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("PMIntelligent.Domain.ProductAggregate", b =>
                 {
-                    b.OwnsOne("PMIntelligent.Domain.GitHubConnectionValueObject", "Connection", b1 =>
-                        {
-                            b1.Property<Guid>("ProductId")
-                                .HasColumnType("uuid")
-                                .HasColumnName("product_id");
-
-                            b1.Property<string>("Owner")
-                                .IsRequired()
-                                .HasColumnType("text")
-                                .HasColumnName("owner");
-
-                            b1.Property<string>("ProtectedToken")
-                                .IsRequired()
-                                .HasColumnType("text")
-                                .HasColumnName("protected_token");
-
-                            b1.Property<string>("RepositoryName")
-                                .IsRequired()
-                                .HasColumnType("text")
-                                .HasColumnName("repository");
-
-                            b1.HasKey("ProductId")
-                                .HasName("github_connections_pkey");
-
-                            b1.ToTable("github_connections", (string)null);
-
-                            b1.WithOwner()
-                                .HasForeignKey("ProductId")
-                                .HasConstraintName("github_connections_product_id_fkey");
-                        });
-
                     b.OwnsMany("PMIntelligent.Domain.ProductMembershipEntity", "Memberships", b1 =>
                         {
                             b1.Property<Guid>("EmployeeId")
@@ -142,6 +111,32 @@ namespace PMIntelligent.Infrastructure.Data.Migrations
                             b1.WithOwner()
                                 .HasForeignKey("ProductId")
                                 .HasConstraintName("product_memberships_product_id_fkey");
+                        });
+
+                    b.OwnsOne("PMIntelligent.Domain.RepositoryConnectionValueObject", "Connection", b1 =>
+                        {
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("product_id");
+
+                            b1.Property<string>("ProtectedToken")
+                                .IsRequired()
+                                .HasColumnType("text")
+                                .HasColumnName("protected_token");
+
+                            b1.Property<string>("RepositoryUrl")
+                                .IsRequired()
+                                .HasColumnType("text")
+                                .HasColumnName("repository_url");
+
+                            b1.HasKey("ProductId")
+                                .HasName("repository_connections_pkey");
+
+                            b1.ToTable("repository_connections", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("ProductId")
+                                .HasConstraintName("repository_connections_product_id_fkey");
                         });
 
                     b.Navigation("Connection");

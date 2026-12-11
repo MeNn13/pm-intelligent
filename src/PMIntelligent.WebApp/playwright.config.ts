@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 const aspire = process.env.TEST_ASPIRE === "1";
 const url = aspire ? "http://localhost:5174" : "http://127.0.0.1:4173";
-const githubFixture = "http://127.0.0.1:4174";
+const trackerFixture = "http://127.0.0.1:4174";
 
 export default defineConfig({
   testDir: "./tests",
@@ -11,12 +11,12 @@ export default defineConfig({
   webServer: aspire
     ? [
         {
-          command: "node tests/github-fixture.mjs",
-          url: githubFixture,
+          command: "node tests/tracker-fixture.mjs",
+          url: trackerFixture,
         },
         {
           command: "dotnet run --no-build -c Release --project ../PMIntelligent.Aspire",
-          env: { TEST_GITHUB_ORIGIN: githubFixture },
+          env: { TEST_GITHUB_ORIGIN: trackerFixture, TEST_GITLAB_ORIGIN: trackerFixture },
           url,
           timeout: 300_000,
         },

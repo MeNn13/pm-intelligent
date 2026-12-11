@@ -10,21 +10,19 @@ namespace PMIntelligent.Infrastructure;
 
 public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
 {
-    public async Task<RepositoryIssuePage> ListAsync(GitHubRepositoryValueObject repository, string token, string state, int page,
+    public async Task<RepositoryIssuePage> ListAsync(RepositoryValueObject repository, string token, string state, int page,
         CancellationToken cancellationToken)
     {
         using var response = await SendAsync(repository, token,
             $"issues?state={state}&per_page=30&page={page}", cancellationToken);
         var issues = await response.Content.ReadFromJsonAsync<GitHubIssue[]>(cancellationToken)
             ?? throw new JsonException();
-        bool hasNextPage = response.Headers.TryGetValues("Link", out var links)
-            && links.SelectMany(link => link.Split(','))
-                .Any(link => link.TrimEnd().EndsWith("; rel=\"next\"", StringComparison.Ordinal));
         return new RepositoryIssuePage(issues.Where(issue => !issue.IsPullRequest)
-            .Select(issue => new RepositoryIssueSummary(issue.Number, issue.Title)).ToArray(), hasNextPage);
+            .Select(issue => new RepositoryIssueSummary(issue.Number, issue.Title)).ToArray(),
+            IssuePagination.HasNextLink(response));
     }
 
-    public async Task<RepositoryIssue?> GetAsync(GitHubRepositoryValueObject repository, string token, int number,
+    public async Task<RepositoryIssue?> GetAsync(RepositoryValueObject repository, string token, int number,
         CancellationToken cancellationToken)
     {
         using var response = await SendAsync(repository, token, $"issues/{number}", cancellationToken);
@@ -40,10 +38,10 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
             $"{repository.Url}/issues/{issue.Number}");
     }
 
-    private async Task<HttpResponseMessage> SendAsync(GitHubRepositoryValueObject repository, string token, string path,
+    private async Task<HttpResponseMessage> SendAsync(RepositoryValueObject repository, string token, string path,
         CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"repos/{repository.Owner}/{repository.Name}/{path}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"repos/{repository.Path}/{path}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var response = await client.SendAsync(request, cancellationToken);
         if (response.IsSuccessStatusCode)
@@ -56,7 +54,7 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
             || response.Headers.RetryAfter is not null
             || (response.Headers.TryGetValues("X-RateLimit-Remaining", out var values) && values.Contains("0"));
         response.Dispose();
-        throw new GitHubRequestException(status, rateLimited);
+        throw new RepositoryRequestException(status, rateLimited);
     }
 
     private sealed class GitHubIssue

@@ -16,7 +16,7 @@ export interface CatalogProduct {
 }
 
 /**
- * The product name and credentials for its GitHub.com repository.
+ * The product name and credentials for its GitHub or GitLab repository.
  */
 export interface CreateProductRequest {
   /**
@@ -26,12 +26,12 @@ export interface CreateProductRequest {
    */
   name: string;
   /**
-   * HTTPS URL of the GitHub.com repository.
+   * HTTPS URL of the repository on GitHub.com, GitLab.com, or a configured GitLab server.
    * @maxLength 512
    */
   repositoryUrl: string;
   /**
-   * GitHub token with permission to read repository issues.
+   * Connection token with permission to read repository issues.
    * @minLength 1
    * @maxLength 512
    */
@@ -57,7 +57,7 @@ export interface IssueSummary {
 }
 
 /**
- * Issue lifecycle state in GitHub.
+ * Issue lifecycle state in the connected tracker.
  */
 export type IssueState = (typeof IssueState)[keyof typeof IssueState];
 
@@ -67,24 +67,24 @@ export const IssueState = {
 } as const;
 
 /**
- * An issue and its original GitHub address.
+ * An issue and its original tracker address.
  */
 export type IssueDetail = IssueSummary & {
   /** Current issue state. */
   state: IssueState;
   /** Issue description, if set. */
   description?: string;
-  /** Original issue URL on GitHub. */
+  /** Original issue URL in the connected tracker. */
   url: string;
 };
 
 /**
- * A page of GitHub results with pull requests filtered out.
+ * A page of issues from the connected repository.
  */
 export interface IssuePage {
   /** Issues on this page. */
   issues: IssueSummary[];
-  /** Whether GitHub reports a subsequent page. */
+  /** Whether the connected tracker reports a subsequent page. */
   hasNextPage: boolean;
 }
 
@@ -118,7 +118,7 @@ export const ProductRole = {
 } as const;
 
 /**
- * A product and its configured GitHub.com connection, if present.
+ * A product and its configured tracker connection, if present.
  */
 export interface ProductConnection {
   /** Product identifier. */
@@ -142,6 +142,15 @@ export interface ProductEmployee {
   /** Employee name, when provided by the identity provider. */
   name?: string;
 }
+
+/**
+ * Originating tracker for GitLab errors. Tracker errors use the legacy github-prefixed codes for compatibility.
+ */
+export type ProductErrorProvider = (typeof ProductErrorProvider)[keyof typeof ProductErrorProvider];
+
+export const ProductErrorProvider = {
+  gitlab: "gitlab",
+} as const;
 
 /**
  * Stable error identifiers for the product API.
@@ -169,6 +178,8 @@ export const ProductErrorCode = {
 export interface ProductError {
   /** Application error code. */
   code: ProductErrorCode;
+  /** Originating tracker for GitLab errors. Tracker errors use the legacy github-prefixed codes for compatibility. */
+  provider?: ProductErrorProvider;
 }
 
 /**
@@ -202,7 +213,7 @@ export type ListIssuesParams = {
   /** The requested issue state. Defaults to open. */
   state?: IssueState;
   /**
-   * The page to read from GitHub. Defaults to 1.
+   * The page to read from the connected tracker. Defaults to 1.
    * @minimum 1
    */
   page?: number;
@@ -343,7 +354,7 @@ export const getCreateProductUrl = () => {
 
 /**
  * Validates access to repository issues and grants the creator the administrator role.
- * @summary Create a product with a GitHub connection
+ * @summary Create a product with a GitHub or GitLab connection
  */
 export const createProduct = async (
   createProductRequest: CreateProductRequest,

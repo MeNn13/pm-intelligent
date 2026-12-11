@@ -1,4 +1,5 @@
 using FluentResults;
+using PMIntelligent.Domain;
 
 namespace PMIntelligent.Application;
 
@@ -9,13 +10,14 @@ public enum CatalogFailureKind
     LastProductAdmin,
     ConnectionMissing,
     ConnectionUnavailable,
-    InvalidGitHubToken,
-    GitHubRepositoryUnavailable,
-    GitHubRateLimited,
-    GitHubUnavailable
+    InvalidTrackerToken,
+    TrackerRepositoryUnavailable,
+    TrackerRateLimited,
+    TrackerUnavailable
 }
 
-public sealed class CatalogFailure(CatalogFailureKind kind) : Error(kind.ToString())
+public sealed class CatalogFailure(CatalogFailureKind kind, RepositoryProvider? provider = null) : Error(kind.ToString())
 {
     public CatalogFailureKind Kind { get; } = kind;
+    public RepositoryProvider? Provider { get; } = provider;
 }
