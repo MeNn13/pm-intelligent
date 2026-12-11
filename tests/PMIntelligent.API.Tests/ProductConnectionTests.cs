@@ -21,7 +21,7 @@ public sealed class ProductConnectionTests
     [Theory]
     [InlineData("https://gitlab.com")]
     [InlineData("https://git.company.test:8443")]
-    [InlineData("https://git.company.test:8443/tools/gitlab")]
+    [InlineData("https://git.company.test:8443/tools/~gitlab")]
     public async Task EmployeeConnectsNestedGitLabProjectAndReadsIssues(string serverUrl)
     {
         await using var postgres = new PostgreSqlBuilder("postgres:18.3")
@@ -32,7 +32,7 @@ public sealed class ProductConnectionTests
         using var application = configured.WithWebHostBuilder(builder =>
         {
             _ = builder.UseSetting("GitLab:AllowedBaseUrls:0", "https://git.company.test:8443");
-            _ = builder.UseSetting("GitLab:AllowedBaseUrls:1", "https://git.company.test:8443/tools/gitlab");
+            _ = builder.UseSetting("GitLab:AllowedBaseUrls:1", "https://git.company.test:8443/tools/~gitlab");
             _ = builder.ConfigureServices(services => services.AddHttpClient("GitLabIssues")
                 .ConfigurePrimaryHttpMessageHandler(() => new GitLabFixture(new Uri(serverUrl))));
         });

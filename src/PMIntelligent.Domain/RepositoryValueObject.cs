@@ -37,14 +37,13 @@ public sealed partial record RepositoryValueObject
             return IsProjectSegment(name) ? new("https://github.com", $"{github.Groups[1].Value}/{name}") : null;
         }
 
-        var gitlab = GitLabUrl().Match(value);
-        if (!gitlab.Success || !Uri.TryCreate(gitlab.Groups[1].Value, UriKind.Absolute, out var server)
+        if (!GitLabUrl().IsMatch(value) || !Uri.TryCreate(value, UriKind.Absolute, out var server)
             || server.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        string path = RemoveGitSuffix(gitlab.Groups[2].Value);
+        string path = RemoveGitSuffix(server.AbsolutePath.Trim('/'));
         return path.Split('/').All(IsProjectSegment) ? new(server.GetLeftPart(UriPartial.Authority), path) : null;
     }
 
@@ -57,7 +56,7 @@ public sealed partial record RepositoryValueObject
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex GitHubUrl();
 
-    [GeneratedRegex(@"\A(https://[^/?#\\@%\s]+)/([a-z0-9._-]+(?:/[a-z0-9._-]+)+)/?\z",
+    [GeneratedRegex(@"\Ahttps://[^/?#\\@%\s]+/[^/?#\\\s]+(?:/[^/?#\\\s]+)+/?\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex GitLabUrl();
 }

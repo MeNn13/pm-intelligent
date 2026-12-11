@@ -33,7 +33,9 @@ public sealed class GitLabServers
         }
 
         string path = url[server.AbsoluteUri.Length..];
-        return path.Contains('/') ? new GitLabProject(server, path) : null;
+        return path.Contains('/') && path.All(character => char.IsAsciiLetterOrDigit(character) || character is '/' or '-' or '_' or '.')
+            ? new GitLabProject(server, path)
+            : null;
     }
 }
 
