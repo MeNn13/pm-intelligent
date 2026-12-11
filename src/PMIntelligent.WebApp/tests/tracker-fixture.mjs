@@ -67,11 +67,14 @@ createServer(async (request, response) => {
       let raw = "";
       for await (const chunk of request) raw += chunk;
       const { title, body, state, labels, assignees } = JSON.parse(raw);
+      const ignoreMetadata = body === "Частично применённая правка.";
       if (typeof title === "string") editableIssue.title = title;
       if (typeof body === "string") editableIssue.body = body;
       if (state === "open" || state === "closed") editableIssue.state = state;
-      if (Array.isArray(labels)) editableIssue.labels = labels.map((name) => ({ name }));
-      if (Array.isArray(assignees)) editableIssue.assignees = assignees.map((login) => ({ login }));
+      if (!ignoreMetadata && Array.isArray(labels))
+        editableIssue.labels = labels.map((name) => ({ name }));
+      if (!ignoreMetadata && Array.isArray(assignees))
+        editableIssue.assignees = assignees.map((login) => ({ login }));
     }
     data = {
       [githubIssues]: [issue, editableIssue].filter(

@@ -87,7 +87,7 @@ internal sealed class EditProductIssueValidator : Validator<EditProductIssueInpu
                 .Must(description => description is null or { Original: not null, Value: not null })
                 .WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
             _ = RuleFor(input => input.Body!.State)
-                .Must(state => state is null || (Enum.IsDefined(state.Original) && Enum.IsDefined(state.Value)))
+                .Must(state => state is null || (state.Original is "open" or "closed" && state.Value is "open" or "closed"))
                 .WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
             _ = RuleFor(input => input.Body!.Labels).Must(ValidSelection).WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
             _ = RuleFor(input => input.Body!.Assignees).Must(ValidSelection).WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
@@ -110,7 +110,7 @@ internal sealed class EditProductIssueEndpoint : Endpoint<EditProductIssueInput,
     {
         var body = input.Body!;
         var edits = new IssueEdits(MapChange(body.Title), MapChange(body.Description),
-            body.State is { } state ? new(state.Original == IssueState.Open, state.Value == IssueState.Open) : null,
+            body.State is { } state ? new(state.Original == "open", state.Value == "open") : null,
             MapSelection(body.Labels), MapSelection(body.Assignees));
         var result = await Resolve<ProductIssues>().EditAsync(Route<Guid>("id"), ProductHttp.EmployeeId(User),
             Route<int>("number"), edits, cancellationToken);
@@ -146,11 +146,13 @@ internal static class ProductIssueHttp
                 EditRejected(IssueEditErrorCode.IssueEditingUnavailable),
             CatalogFailure { Kind: CatalogFailureKind.TrackerIssueEditRejected } =>
                 EditRejected(IssueEditErrorCode.GithubIssueEditRejected),
+            IssueEditUnconfirmed unconfirmed =>
+                EditRejected(IssueEditErrorCode.GithubIssueEditRejected, MapIssue(unconfirmed.Current)),
             var failure => ProductHttp.Error(failure)
         };
 
-    private static IResult EditRejected(IssueEditErrorCode code) =>
-        Results.UnprocessableEntity(new IssueEditError { Code = code });
+    private static IResult EditRejected(IssueEditErrorCode code, IssueDetail? current = null) =>
+        Results.UnprocessableEntity(new IssueEditError { Code = code, Current = current });
 
     private static IssueDetail MapIssue(RepositoryIssue issue) => new()
     {

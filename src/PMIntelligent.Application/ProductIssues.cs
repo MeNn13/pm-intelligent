@@ -27,7 +27,12 @@ public sealed class RepositoryIssueConflict(RepositoryIssue current, bool titleC
     public bool StateChanged { get; } = stateChanged;
     public bool LabelsChanged { get; } = labelsChanged;
     public bool AssigneesChanged { get; } = assigneesChanged;
-    public bool HasChanges => TitleChanged || DescriptionChanged || StateChanged || LabelsChanged || AssigneesChanged;
+    public bool HasConflicts => TitleChanged || DescriptionChanged || StateChanged || LabelsChanged || AssigneesChanged;
+}
+
+public sealed class IssueEditUnconfirmed(RepositoryIssue current) : Error("GitHub did not apply every issue edit")
+{
+    public RepositoryIssue Current { get; } = current;
 }
 
 public interface IIssueEditTransaction
@@ -82,31 +87,51 @@ public sealed class ProductIssues(IReadRepositoryBase<ProductAggregate> products
     private async Task<Result<RepositoryIssue>> EditGitHubAsync(RepositoryValueObject repository, string token, int number,
         IssueEdits edits, CancellationToken cancellationToken)
     {
-        var result = await GetIssueAsync(repository, token, number, cancellationToken);
-        if (result.IsFailed)
-        {
-            return result;
-        }
-
         var changes = new IssueEdits(edits.Title?.IfChanged(string.Equals), edits.Description?.IfChanged(string.Equals),
             edits.IsOpen?.IfChanged(EqualState), edits.Labels?.IfChanged(IssueEdits.SameSelection),
             edits.Assignees?.IfChanged(IssueEdits.SameSelection));
-        if (changes is { Title: null, Description: null, IsOpen: null, Labels: null, Assignees: null })
+        if (changes is { Labels: not null } or { Assignees: not null })
+        {
+            var available = await tracking.AreGitHubEditSelectionsAvailableAsync(repository, token, changes, cancellationToken);
+            if (available.IsFailed)
+            {
+                return Result.Fail<RepositoryIssue>(available.Errors);
+            }
+            if (!available.Value)
+            {
+                return Result.Fail<RepositoryIssue>(new CatalogFailure(CatalogFailureKind.TrackerIssueEditRejected));
+            }
+        }
+
+        var result = await GetIssueAsync(repository, token, number, cancellationToken);
+        if (result.IsFailed || changes is { Title: null, Description: null, IsOpen: null, Labels: null, Assignees: null })
         {
             return result;
         }
 
         var current = result.Value;
         var conflict = new RepositoryIssueConflict(current,
-            changes.Title?.ConflictsWith(current.Title, string.Equals) == true,
-            changes.Description?.ConflictsWith(current.Description ?? "", string.Equals) == true,
-            changes.IsOpen?.ConflictsWith(current.IsOpen, EqualState) == true,
-            changes.Labels?.ConflictsWith(current.Labels ?? [], IssueEdits.SameSelection) == true,
-            changes.Assignees?.ConflictsWith(current.Assignees ?? [], IssueEdits.SameSelection) == true);
-        return conflict.HasChanges
-            ? Result.Fail<RepositoryIssue>(conflict)
-            : await tracking.EditGitHubAsync(repository, token, number, changes, cancellationToken);
+            titleChanged: changes.Title?.ConflictsWith(current.Title, string.Equals) == true,
+            descriptionChanged: changes.Description?.ConflictsWith(current.Description ?? "", string.Equals) == true,
+            stateChanged: changes.IsOpen?.ConflictsWith(current.IsOpen, EqualState) == true,
+            labelsChanged: changes.Labels?.ConflictsWith(current.Labels ?? [], IssueEdits.SameSelection) == true,
+            assigneesChanged: changes.Assignees?.ConflictsWith(current.Assignees ?? [], IssueEdits.SameSelection) == true);
+        if (conflict.HasConflicts)
+        {
+            return Result.Fail<RepositoryIssue>(conflict);
+        }
+
+        var saved = await tracking.EditGitHubAsync(repository, token, number, changes, cancellationToken);
+        return saved.IsSuccess && !ConfirmsEdit(changes, saved.Value)
+            ? Result.Fail<RepositoryIssue>(new IssueEditUnconfirmed(saved.Value))
+            : saved;
     }
+
+    // GitHub may silently ignore label or assignee updates when the connection lacks permission.
+    private static bool ConfirmsEdit(IssueEdits changes, RepositoryIssue updated) =>
+        (changes.IsOpen is not { } state || state.Value == updated.IsOpen)
+        && (changes.Labels is not { } labels || IssueEdits.SameSelection(labels.Value, updated.Labels ?? []))
+        && (changes.Assignees is not { } assignees || IssueEdits.SameSelection(assignees.Value, updated.Assignees ?? []));
 
     private static bool EqualState(bool left, bool right) => left == right;
 

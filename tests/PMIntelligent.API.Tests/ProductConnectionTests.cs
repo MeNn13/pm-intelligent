@@ -58,12 +58,18 @@ public sealed class ProductConnectionTests
         Assert.Equal(@"[""bug"",""enhancement""]", choices.GetProperty("labels").GetRawText());
         Assert.Equal(@"[""alice"",""bob""]", choices.GetProperty("assignees").GetRawText());
 
-        using var invalid = await editor.PatchAsJsonAsync(url, new { state = new { original = "open", value = 99 } });
+        using var invalid = await editor.PatchAsJsonAsync(url, new { state = new { original = "open", value = 1 } });
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         using var invalidLabels = await editor.PatchAsJsonAsync(url, new { labels = new { original = new[] { "bug" }, value = new string?[] { null } } });
         Assert.Equal(HttpStatusCode.BadRequest, invalidLabels.StatusCode);
         using var unknownLabel = await editor.PatchAsJsonAsync(url, new { labels = new { original = new[] { "bug" }, value = new[] { "unknown" } } });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, unknownLabel.StatusCode);
+
+        github.OnReadingLabels = () => github.Labels = ["enhancement", "bug"];
+        using var concurrent = await editor.PatchAsJsonAsync(url, new { change.labels });
+        Assert.Equal(HttpStatusCode.Conflict, concurrent.StatusCode);
+        Assert.Equal(new[] { "enhancement", "bug" }, github.Labels);
+        github.OnReadingLabels = null;
 
         github.State = "closed";
         github.Labels = ["enhancement", "bug"];
@@ -84,11 +90,14 @@ public sealed class ProductConnectionTests
             assignees = new { original = new[] { "Bob", "ALICE" }, value = Array.Empty<string>() }
         };
         github.IgnoreMetadata = true;
-        using var ignored = await editor.PatchAsJsonAsync(url, new { resolved.labels, resolved.assignees });
+        using var ignored = await editor.PatchAsJsonAsync(url, resolved);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, ignored.StatusCode);
+        var partial = (await ignored.Content.ReadFromJsonAsync<IssueEditError>())!.Current!;
+        Assert.Equal(IssueState.Open, partial.State);
+        Assert.Equal(new[] { "enhancement", "bug" }, partial.Labels);
         github.IgnoreMetadata = false;
         github.Description = "Updated directly in GitHub";
-        using var reopened = await editor.PatchAsJsonAsync(url, resolved);
+        using var reopened = await editor.PatchAsJsonAsync(url, new { resolved.labels, resolved.assignees });
         Assert.Equal(HttpStatusCode.OK, reopened.StatusCode);
         Assert.Equal("open", github.State);
         Assert.Empty(github.Labels);
@@ -556,6 +565,7 @@ public sealed class ProductConnectionTests
         public string[] Labels { get; set; } = [];
         public string[] Assignees { get; set; } = [];
         public bool IgnoreMetadata { get; set; }
+        public Action? OnReadingLabels { get; set; }
         public HttpStatusCode? WriteFailure { get; set; }
         public TimeSpan WriteDelay { get; set; }
 
@@ -569,6 +579,10 @@ public sealed class ProductConnectionTests
             const string repository = "/repos/acme/planning/";
             Assert.StartsWith(repository, uri.AbsolutePath);
             Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+            if (request.Method == HttpMethod.Get)
+            {
+                Assert.True(request.Headers.CacheControl?.NoCache);
+            }
             if (request.Headers.Authorization?.Parameter != "valid-fixture-token")
             {
                 return new HttpResponseMessage(HttpStatusCode.Unauthorized)
@@ -580,6 +594,7 @@ public sealed class ProductConnectionTests
             string path = uri.AbsolutePath[repository.Length..];
             if (path == "labels" && uri.Query == "?per_page=100&page=1")
             {
+                OnReadingLabels?.Invoke();
                 var first = Json("""[{"name":"bug"}]""");
                 first.Headers.Add("Link", """<https://api.github.com/repos/acme/planning/labels?per_page=100&page=2>; rel="next" """);
                 return first;

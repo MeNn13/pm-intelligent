@@ -49,23 +49,19 @@ export interface IssueTextChange {
 }
 
 /**
- * Issue lifecycle state in the connected tracker.
- */
-export type IssueState = (typeof IssueState)[keyof typeof IssueState];
-
-export const IssueState = {
-  open: "open",
-  closed: "closed",
-} as const;
-
-/**
  * The original and requested lifecycle state.
  */
 export interface IssueStateChange {
-  /** Lifecycle state originally read from GitHub. */
-  original: IssueState;
-  /** Desired lifecycle state. */
-  value: IssueState;
+  /**
+   * Lifecycle state originally read from GitHub.
+   * @pattern ^(open|closed)$
+   */
+  original: string;
+  /**
+   * Desired lifecycle state.
+   * @pattern ^(open|closed)$
+   */
+  value: string;
 }
 
 /**
@@ -111,6 +107,16 @@ export interface IssueSummary {
   /** Issue title. */
   title: string;
 }
+
+/**
+ * Issue lifecycle state in the connected tracker.
+ */
+export type IssueState = (typeof IssueState)[keyof typeof IssueState];
+
+export const IssueState = {
+  open: "open",
+  closed: "closed",
+} as const;
 
 /**
  * An issue and its original tracker address.
@@ -174,6 +180,8 @@ export const IssueEditErrorCode = {
 export interface IssueEditError {
   /** Reason the edit was rejected. */
   code: IssueEditErrorCode;
+  /** Issue returned by GitHub when it accepted the request but did not apply every change. */
+  current?: IssueDetail;
 }
 
 /**

@@ -295,6 +295,12 @@ namespace PMIntelligent.API.Contracts
         [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<IssueEditErrorCode>))]
         public required IssueEditErrorCode Code { get; set; }
 
+        /// <summary>
+        /// Issue returned by GitHub when it accepted the request but did not apply every change.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("current")]
+        public IssueDetail? Current { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -443,16 +449,16 @@ namespace PMIntelligent.API.Contracts
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("original")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
-        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<IssueState>))]
-        public required IssueState Original { get; set; }
+        [System.ComponentModel.DataAnnotations.RegularExpression(@"^(open|closed)$")]
+        public required string Original { get; set; }
 
         /// <summary>
         /// Desired lifecycle state.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("value")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
-        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<IssueState>))]
-        public required IssueState Value { get; set; }
+        [System.ComponentModel.DataAnnotations.RegularExpression(@"^(open|closed)$")]
+        public required string Value { get; set; }
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 

@@ -38,12 +38,14 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
         return new RepositoryIssueOptions(await labels, await assignees);
     }
 
+    public async Task<bool> AreEditSelectionsAvailableAsync(RepositoryValueObject repository, string token,
+        IssueEdits changes, CancellationToken cancellationToken) =>
+        await AdditionsAvailableAsync(changes.Labels, () => ReadLabelsAsync(repository, token, cancellationToken))
+        && await AdditionsAvailableAsync(changes.Assignees, () => ReadAssigneesAsync(repository, token, cancellationToken));
+
     public async Task<RepositoryIssue> EditAsync(RepositoryValueObject repository, string token, int number,
         IssueEdits changes, CancellationToken cancellationToken)
     {
-        await ValidateAdditionsAsync(changes.Labels, () => ReadLabelsAsync(repository, token, cancellationToken));
-        await ValidateAdditionsAsync(changes.Assignees, () => ReadAssigneesAsync(repository, token, cancellationToken));
-
         var fields = new Dictionary<string, object>(StringComparer.Ordinal);
         AddField(fields, "title", changes.Title?.Value);
         AddField(fields, "body", changes.Description?.Value);
@@ -53,12 +55,7 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
 
         using var response = await SendAsync(HttpMethod.Patch, repository, token, $"issues/{number}", cancellationToken,
             JsonContent.Create(fields));
-        var updated = await ReadIssueAsync(response, repository, cancellationToken) ?? throw new JsonException();
-        // GitHub may silently ignore label or assignee updates when the connection lacks permission.
-        bool rejected = (changes.IsOpen is { } state && state.Value != updated.IsOpen)
-            || (changes.Labels is { } labels && !IssueEdits.SameSelection(labels.Value, updated.Labels ?? []))
-            || (changes.Assignees is { } assignees && !IssueEdits.SameSelection(assignees.Value, updated.Assignees ?? []));
-        return rejected ? throw new RepositoryRequestException(HttpStatusCode.UnprocessableEntity, false) : updated;
+        return await ReadIssueAsync(response, repository, cancellationToken) ?? throw new JsonException();
     }
 
     private static void AddField(Dictionary<string, object> fields, string name, object? value)
@@ -69,19 +66,16 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
         }
     }
 
-    private static async Task ValidateAdditionsAsync(IssueFieldEdit<IReadOnlyList<string>>? edit,
+    private static async Task<bool> AdditionsAvailableAsync(IssueFieldEdit<IReadOnlyList<string>>? edit,
         Func<Task<IReadOnlyList<string>>> readOptions)
     {
         if (edit is null)
         {
-            return;
+            return true;
         }
 
         string[] additions = edit.Value.Except(edit.Original, StringComparer.OrdinalIgnoreCase).ToArray();
-        if (additions.Length > 0 && additions.Except(await readOptions(), StringComparer.OrdinalIgnoreCase).Any())
-        {
-            throw new RepositoryRequestException(HttpStatusCode.UnprocessableEntity, false);
-        }
+        return additions.Length == 0 || !additions.Except(await readOptions(), StringComparer.OrdinalIgnoreCase).Any();
     }
 
     private Task<IReadOnlyList<string>> ReadLabelsAsync(RepositoryValueObject repository, string token,
@@ -133,6 +127,10 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
     {
         using var request = new HttpRequestMessage(method, $"repos/{repository.Path}/{path}") { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (method == HttpMethod.Get)
+        {
+            request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
+        }
         var response = await client.SendAsync(request, cancellationToken);
         if (response.IsSuccessStatusCode)
         {

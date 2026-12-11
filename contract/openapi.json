@@ -1084,6 +1084,14 @@
               }
             ],
             "description": "Reason the edit was rejected."
+          },
+          "current": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueDetail"
+              }
+            ],
+            "description": "Issue returned by GitHub when it accepted the request but did not apply every change."
           }
         },
         "description": "An issue edit that the connection or GitHub could not accept."
@@ -1181,19 +1189,13 @@
         ],
         "properties": {
           "original": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/IssueState"
-              }
-            ],
+            "type": "string",
+            "pattern": "^(open|closed)$",
             "description": "Lifecycle state originally read from GitHub."
           },
           "value": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/IssueState"
-              }
-            ],
+            "type": "string",
+            "pattern": "^(open|closed)$",
             "description": "Desired lifecycle state."
           }
         },

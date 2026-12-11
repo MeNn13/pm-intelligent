@@ -182,6 +182,32 @@ test("GitHub issue editor keeps drafts, resolves conflicts and confirms the trac
   await save.press("Enter");
   await expect(page.getByText("Изменения сохранены в GitHub.")).toBeVisible();
   expect(await readTracker()).toMatchObject({ state: "open", labels: [], assignees: [] });
+
+  await page.getByRole("button", { name: "Редактировать задачу" }).press("Enter");
+  await description.fill("Частично применённая правка.");
+  await label("bug").press("Space");
+  await assignee("alice").press("Space");
+  await save.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("GitHub не подтвердил все изменения");
+  await expect(label("bug")).toBeChecked();
+  await expect(assignee("alice")).toBeChecked();
+  expect(await readTracker()).toMatchObject({
+    body: "Частично применённая правка.",
+    labels: [],
+    assignees: [],
+  });
+  const externalDescription = await request.patch(trackerIssue, {
+    headers: writer,
+    data: { body: "Описание уточнено в GitHub." },
+  });
+  expect(externalDescription.ok()).toBe(true);
+  await save.press("Enter");
+  await expect(page.getByText("Изменения сохранены в GitHub.")).toBeVisible();
+  expect(await readTracker()).toMatchObject({
+    body: "Описание уточнено в GitHub.",
+    labels: [{ name: "bug" }],
+    assignees: [{ login: "alice" }],
+  });
   await page.getByRole("link", { name: "Задачи", exact: true }).press("Enter");
   await expect(page.getByRole("link", { name: /^#8 / })).toBeVisible();
 });

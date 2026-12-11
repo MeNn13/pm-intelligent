@@ -19,6 +19,9 @@ public interface IGitHubIssues : IRepositoryIssues
     Task<RepositoryIssueOptions> GetEditOptionsAsync(RepositoryValueObject repository, string token,
         CancellationToken cancellationToken);
 
+    Task<bool> AreEditSelectionsAvailableAsync(RepositoryValueObject repository, string token, IssueEdits changes,
+        CancellationToken cancellationToken);
+
     Task<RepositoryIssue> EditAsync(RepositoryValueObject repository, string token, int number, IssueEdits changes,
         CancellationToken cancellationToken);
 }
@@ -57,6 +60,11 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
     public Task<Result<RepositoryIssueOptions>> GetGitHubEditOptionsAsync(RepositoryValueObject repository, string token,
         CancellationToken cancellationToken) =>
         RequestAsync(repository, () => github.GetEditOptionsAsync(repository, token, cancellationToken),
+            IssueOperation.List, cancellationToken);
+
+    public Task<Result<bool>> AreGitHubEditSelectionsAvailableAsync(RepositoryValueObject repository, string token,
+        IssueEdits changes, CancellationToken cancellationToken) =>
+        RequestAsync(repository, () => github.AreEditSelectionsAvailableAsync(repository, token, changes, cancellationToken),
             IssueOperation.List, cancellationToken);
 
     public Task<Result<RepositoryIssue>> EditGitHubAsync(RepositoryValueObject repository, string token, int number,

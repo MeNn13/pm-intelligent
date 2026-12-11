@@ -284,9 +284,11 @@ model IssueTextChange {
 @doc("The original and requested lifecycle state.")
 model IssueStateChange {
   @doc("Lifecycle state originally read from GitHub.")
-  original: IssueState;
+  @pattern("^(open|closed)$")
+  original: string;
   @doc("Desired lifecycle state.")
-  value: IssueState;
+  @pattern("^(open|closed)$")
+  value: string;
 }
 
 @doc("The original and requested set of label names or GitHub logins. Order is ignored.")
@@ -339,6 +341,8 @@ enum IssueEditErrorCode {
 model IssueEditError {
   @doc("Reason the edit was rejected.")
   code: IssueEditErrorCode;
+  @doc("Issue returned by GitHub when it accepted the request but did not apply every change.")
+  current?: IssueDetail;
 }
 
 @doc("Available choices for editing a GitHub issue in the connected repository.")

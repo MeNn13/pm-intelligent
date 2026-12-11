@@ -45,6 +45,25 @@ function resolveField<T>(
   return choice === "github" || equal(base, draft) ? current : draft;
 }
 
+function mergeConfirmedEdit(
+  original: IssueDetail,
+  draft: ReturnType<typeof issueFields>,
+  current: IssueDetail,
+) {
+  const confirmed = issueFields(current);
+  return {
+    ...original,
+    title: confirmed.title === draft.title ? current.title : original.title,
+    description:
+      confirmed.description === draft.description ? current.description : original.description,
+    state: confirmed.state === draft.state ? current.state : original.state,
+    labels: sameSelection(confirmed.labels, draft.labels) ? current.labels : original.labels,
+    assignees: sameSelection(confirmed.assignees, draft.assignees)
+      ? current.assignees
+      : original.assignees,
+  };
+}
+
 export default function IssueEditor({
   id,
   issue,
@@ -66,6 +85,7 @@ export default function IssueEditor({
   const descriptionId = useId();
   const titleField = useRef<HTMLInputElement>(null);
   const conflictHeading = useRef<HTMLHeadingElement>(null);
+  const latestIssue = useRef(issue);
   const base = issueFields(baseIssue);
 
   useEffect(() => {
@@ -135,7 +155,7 @@ export default function IssueEditor({
     const labels = fieldChange(original.labels, values.labels, sameSelection);
     const assignees = fieldChange(original.assignees, values.assignees, sameSelection);
     if (!title && !description && !state && !labels && !assignees) {
-      onClose(conflict?.current ?? baseIssue, false);
+      onClose(latestIssue.current, false);
       return;
     }
     if (title && !title.value.trim()) {
@@ -157,10 +177,17 @@ export default function IssueEditor({
       });
       if (response.status === 200) onClose(response.data, true);
       else if (response.status === 409 && response.data.code === "issueEditConflict") {
+        latestIssue.current = response.data.current;
         setConflict(response.data);
       } else if (response.status === 403) {
         setError("У вас нет прав редактировать эту задачу.");
       } else if (response.status === 422) {
+        if (response.data.current) {
+          latestIssue.current = response.data.current;
+          setBaseIssue(
+            mergeConfirmedEdit(conflict?.current ?? baseIssue, values, response.data.current),
+          );
+        }
         setError(
           response.data.code === "issueEditingUnavailable"
             ? "Редактирование задач доступно для продуктов с подключением к GitHub."
@@ -257,6 +284,7 @@ export default function IssueEditor({
                 key={key}
                 label={selectionFields[key]}
                 options={options[key]}
+                original={base[key]}
                 selected={draft[key]}
                 disabled={saving}
                 onChange={(selected) => setDraft((value) => ({ ...value, [key]: selected }))}
@@ -286,11 +314,7 @@ export default function IssueEditor({
         <Button type="submit" variant="filled" loading={saving}>
           {conflict ? "Сохранить выбранное" : "Сохранить"}
         </Button>
-        <Button
-          type="button"
-          disabled={saving}
-          onClick={() => onClose(conflict?.current ?? baseIssue, false)}
-        >
+        <Button type="button" disabled={saving} onClick={() => onClose(latestIssue.current, false)}>
           Отмена
         </Button>
       </div>
@@ -301,19 +325,23 @@ export default function IssueEditor({
 function IssueSelection({
   label,
   options,
+  original,
   selected,
   disabled,
   onChange,
 }: {
   label: string;
   options: string[];
+  original: string[];
   selected: string[];
   disabled: boolean;
   onChange: (selected: string[]) => void;
 }) {
   const selectedByName = new Map(selected.map((value) => [value.toLowerCase(), value]));
   const choices = [
-    ...new Map([...options, ...selected].map((value) => [value.toLowerCase(), value])).values(),
+    ...new Map(
+      [...options, ...original, ...selected].map((value) => [value.toLowerCase(), value]),
+    ).values(),
   ];
   return (
     <fieldset className="issue-selection" disabled={disabled}>
