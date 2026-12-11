@@ -9,8 +9,7 @@ int webPort = browserTest ? 5174 : 5173;
 string webOrigin = $"http://localhost:{webPort}";
 const string projectLabel = "io.pm-intelligent.project=pm-intelligent";
 var postgres = builder.AddPostgres("postgres")
-    .WithContainerRuntimeArgs("--label", projectLabel)
-    .WithInitFiles("database");
+    .WithContainerRuntimeArgs("--label", projectLabel);
 var database = postgres.AddDatabase("catalog", "postgres");
 
 var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak", "26.8.2")
@@ -29,6 +28,7 @@ if (!browserTest)
 
 var api = builder.AddProject<Projects.PMIntelligent_API>("api")
     .WithEnvironment("Oidc__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/pm"))
+    .WithEnvironment("Catalog__MigrateOnStartup", "true")
     .WithReference(database)
     .WaitFor(database)
     .WaitFor(keycloak)
@@ -37,6 +37,10 @@ var api = builder.AddProject<Projects.PMIntelligent_API>("api")
 if (browserTest)
 {
     _ = api.WithEndpoint("http", endpoint => endpoint.Port = null);
+    if (Environment.GetEnvironmentVariable("TEST_GITHUB_ORIGIN") is { } githubOrigin)
+    {
+        _ = api.WithEnvironment("GitHub__TestOrigin", githubOrigin);
+    }
 }
 
 _ = builder.AddViteApp("webapp", "../PMIntelligent.WebApp")

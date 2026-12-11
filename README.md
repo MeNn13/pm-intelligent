@@ -29,14 +29,25 @@ GitLab. Целевой пользовательский сценарий выг�
 
 ## Стек
 
-- Серверная часть — .NET 10.
+- Серверная часть — .NET 10, FastEndpoints, FluentValidation и FluentResults.
+- Хранение — PostgreSQL, EF Core и Ardalis.Specification.
+- Логи API — структурированный JSON в stdout через Serilog. Уровни задаются
+  в секции `Serilog` файла `appsettings.json`.
 - Веб-интерфейс — React в стиле Apple Liquid Glass.
 
 ## Установка и запуск
 
 Для локальной разработки нужны [mise](https://mise.jdx.dev/getting-started.html)
-и Docker Desktop либо запущенный Docker Engine. При первом запуске из нового
-клона подтвердите доверие к конфигурации командой `mise trust`. Запуск из корня:
+и Docker Desktop либо запущенный Docker Engine.
+
+В Windows проверь доступность команды через `Get-Command mise`. При установке
+через WinGet и отсутствии команды в `PATH` проверь
+`%LOCALAPPDATA%\Microsoft\WinGet\Links\mise.exe` и папку
+`%LOCALAPPDATA%\Microsoft\WinGet\Packages\jdx.mise_*`. Найденный `mise.exe`
+можно запускать из PowerShell по полному пути через оператор `&`.
+
+При первом запуске из нового клона подтвердите доверие к конфигурации
+командой `mise trust`, затем запустите приложение из корня репозитория.
 
 ```sh
 mise run dev
@@ -63,9 +74,19 @@ mise run stop
 Для корпоративного Keycloak настройте в API `Oidc__Authority`, `Oidc__ClientId`
 и, для конфиденциального клиента, `Oidc__ClientSecret`. Зарегистрируйте в
 Keycloak точный HTTPS-адрес WebApp с путём `/auth/callback`. Маршруты `/auth`
-и `/api` должны вести к API на том же origin. При отдельном развёртывании
-примените [схему каталога](src/PMIntelligent.Aspire/database/001-catalog.sql)
-к базе, указанной в `ConnectionStrings__catalog`.
+и `/api` должны вести к API на том же origin. Для отдельного развёртывания
+укажите базу в `ConnectionStrings__catalog` и запустите один экземпляр API с
+`Catalog__MigrateOnStartup=true` для применения миграций EF Core. Остальные
+реплики можно запустить после завершения миграций. Локальный Aspire включает
+этот режим автоматически. Существующий каталог сохраняет продукты, роли и
+подключения при переходе на миграции EF Core.
+
+Для нового продукта укажите HTTPS-адрес репозитория GitHub.com с включёнными
+issues и токен с доступом на чтение задач. API шифрует токен с помощью ASP.NET
+Core Data Protection. При развёртывании задайте `Catalog__KeyRingPath` как
+путь к постоянному каталогу ключей с доступом только для API. Используйте тот же
+каталог после перезапуска и между репликами, чтобы сохранённые подключения
+оставались доступными.
 
 ## Контракт API
 

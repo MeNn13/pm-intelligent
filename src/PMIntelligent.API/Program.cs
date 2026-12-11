@@ -1,17 +1,58 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication;
+using System.Text.Json.Serialization;
+using FastEndpoints;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
-using Npgsql;
 using PMIntelligent.API;
 using PMIntelligent.API.Contracts;
+using PMIntelligent.Application;
 using PMIntelligent.Infrastructure;
+using PMIntelligent.Infrastructure.Data;
+using Serilog;
+using Serilog.Formatting.Compact;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(
-    builder.Configuration.GetConnectionString("catalog") ?? throw new InvalidOperationException("Missing catalog connection string")));
-builder.Services.AddSingleton<EmployeeCatalog>();
+builder.Services.AddSerilog((_, logger) => logger.ReadFrom.Configuration(builder.Configuration)
+    .Enrich.FromLogContext().WriteTo.Console(new RenderedCompactJsonFormatter()));
+builder.Services.AddFastEndpoints(options =>
+{
+    options.DisableAutoDiscovery = true;
+    options.Assemblies = [typeof(Program).Assembly];
+});
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
+var protection = builder.Services.AddDataProtection().SetApplicationName("PMIntelligent");
+if (builder.Configuration["Catalog:KeyRingPath"] is { Length: > 0 } keyRingPath)
+{
+    _ = protection.PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
+}
+builder.Services.AddSingleton<IConnectionTokens, ConnectionTokens>();
+builder.Services.AddScoped<ConnectProduct>();
+builder.Services.AddScoped<ReadProductIssues>();
+builder.Services.AddScoped<ResolveEmployeeIdentity>();
+builder.Services.AddHttpClient<IGitHubIssues, GitHubIssues>("GitHubIssues", client =>
+{
+    var origin = new Uri("https://api.github.com/");
+    if (builder.Environment.IsDevelopment()
+        && Uri.TryCreate(builder.Configuration["GitHub:TestOrigin"], UriKind.Absolute, out var testOrigin)
+        && testOrigin.IsLoopback
+        && testOrigin.Scheme == Uri.UriSchemeHttp)
+    {
+        origin = testOrigin;
+    }
+    client.BaseAddress = origin;
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("PM-Intelligent");
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+    client.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
+}).RedactLoggedHeaders(["Authorization"]);
+builder.Services.AddCatalogPersistence(() => builder.Configuration.GetConnectionString("catalog")
+    ?? throw new InvalidOperationException("Missing catalog connection string"));
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<SessionTickets>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -45,8 +86,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Events.OnTicketReceived = async context =>
         {
             var subject = context.Principal!.FindFirst("sub") ?? throw new InvalidOperationException("Missing OIDC subject");
-            var catalog = context.HttpContext.RequestServices.GetRequiredService<EmployeeCatalog>();
-            var id = await catalog.ResolveEmployeeAsync(subject.Issuer, subject.Value, context.HttpContext.RequestAborted);
+            var identity = context.HttpContext.RequestServices.GetRequiredService<ResolveEmployeeIdentity>();
+            var id = await identity.ExecuteAsync(subject.Issuer, subject.Value, context.HttpContext.RequestAborted);
             context.Principal = new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim(ClaimTypes.NameIdentifier, id.ToString())], CookieAuthenticationDefaults.AuthenticationScheme));
         };
@@ -56,17 +97,41 @@ builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDef
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
-app.MapGet("/health", () => TypedResults.Ok(new HealthResponse { Status = "ok" }));
-app.MapGet("/auth/login", () => Results.Challenge(new AuthenticationProperties { RedirectUri = "/" },
-    [OpenIdConnectDefaults.AuthenticationScheme]));
-app.MapGet("/api/products", async (ClaimsPrincipal user, HttpContext context, EmployeeCatalog catalog, CancellationToken cancellationToken) =>
+app.UseSerilogRequestLogging();
+app.Use(async (http, next) =>
 {
-    context.Response.Headers.CacheControl = "private, no-store";
-
-    var employeeId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    var products = await catalog.ListProductsAsync(employeeId, cancellationToken);
-    return products.Select(product => new CatalogProduct { Id = product.Id.ToString(), Name = product.Name });
-}).RequireAuthorization();
+    if (http.Request.Path.StartsWithSegments("/api/products"))
+    {
+        http.Response.Headers.CacheControl = "private, no-store";
+    }
+    await next(http);
+});
+app.UseStatusCodePages(async context =>
+{
+    var http = context.HttpContext;
+    if (http.Request.Path.StartsWithSegments("/api/products") && http.Response.StatusCode == 415)
+    {
+        await http.Response.WriteAsJsonAsync(
+            new ProductError { Code = ProductErrorCode.UnsupportedMediaType }, http.RequestAborted);
+    }
+});
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseFastEndpoints(options =>
+{
+    options.Errors.ResponseBuilder = (failures, _, _) =>
+    {
+        string? error = failures.FirstOrDefault()?.ErrorCode;
+        var code = Enum.TryParse<ProductErrorCode>(error, out var validated)
+            ? validated
+            : ProductErrorCode.InvalidRequest;
+        return new ProductError { Code = code };
+    };
+});
+if (app.Configuration.GetValue<bool>("Catalog:MigrateOnStartup"))
+{
+    await app.Services.MigrateCatalogAsync();
+}
 app.Run();
 
 public partial class Program;

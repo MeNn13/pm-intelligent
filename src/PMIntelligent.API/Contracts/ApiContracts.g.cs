@@ -61,6 +61,48 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
+    /// The product name and credentials for its GitHub.com repository.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class CreateProductRequest
+    {
+
+        /// <summary>
+        /// Product name.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(120, MinimumLength = 1)]
+        public required string Name { get; set; }
+
+        /// <summary>
+        /// HTTPS URL of the GitHub.com repository.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("repositoryUrl")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.ComponentModel.DataAnnotations.StringLength(512)]
+        public required string RepositoryUrl { get; set; }
+
+        /// <summary>
+        /// GitHub token with permission to read repository issues.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("token")]
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(512, MinimumLength = 1)]
+        public required string Token { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
     /// Result of the API process health check.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
@@ -82,6 +124,222 @@ namespace PMIntelligent.API.Contracts
             get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
             set { _additionalProperties = value; }
         }
+
+    }
+
+    /// <summary>
+    /// An issue and its original GitHub address.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class IssueDetail : IssueSummary
+    {
+
+        /// <summary>
+        /// Current issue state.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("state")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<IssueState>))]
+        public required IssueState State { get; set; }
+
+        /// <summary>
+        /// Issue description, if set.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("description")]
+        public string? Description { get; set; } = default!;
+
+        /// <summary>
+        /// Original issue URL on GitHub.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("url")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public required string Url { get; set; }
+
+    }
+
+    /// <summary>
+    /// A page of GitHub results with pull requests filtered out.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class IssuePage
+    {
+
+        /// <summary>
+        /// Issues on this page.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("issues")]
+        [System.ComponentModel.DataAnnotations.Required]
+        public required System.Collections.Generic.ICollection<IssueSummary> Issues { get; set; }
+
+        /// <summary>
+        /// Whether GitHub reports a subsequent page.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("hasNextPage")]
+        public required bool HasNextPage { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// Issue lifecycle state in GitHub.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum IssueState
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"open")]
+        Open = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"closed")]
+        Closed = 1,
+
+    }
+
+    /// <summary>
+    /// An issue from the connected repository.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class IssueSummary
+    {
+
+        /// <summary>
+        /// Issue number within the repository.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("number")]
+        public required int Number { get; set; }
+
+        /// <summary>
+        /// Issue title.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("title")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public required string Title { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// A product and its configured GitHub.com connection, if present.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ProductConnection
+    {
+
+        /// <summary>
+        /// Product identifier.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public required string Id { get; set; }
+
+        /// <summary>
+        /// Product name.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public required string Name { get; set; }
+
+        /// <summary>
+        /// Repository address. Omitted for a product without a connection.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("repositoryUrl")]
+        public string? RepositoryUrl { get; set; } = default!;
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// An application error with a stable identifier for display.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ProductError
+    {
+
+        /// <summary>
+        /// Application error code.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("code")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ProductErrorCode>))]
+        public required ProductErrorCode Code { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// Stable error identifiers for the product API.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum ProductErrorCode
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalidRequest")]
+        InvalidRequest = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"unsupportedMediaType")]
+        UnsupportedMediaType = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalidProductName")]
+        InvalidProductName = 2,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalidRepositoryUrl")]
+        InvalidRepositoryUrl = 3,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalidToken")]
+        InvalidToken = 4,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"invalidIssuePage")]
+        InvalidIssuePage = 5,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"connectionMissing")]
+        ConnectionMissing = 6,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"connectionUnavailable")]
+        ConnectionUnavailable = 7,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"githubInvalidToken")]
+        GithubInvalidToken = 8,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"githubRepositoryUnavailable")]
+        GithubRepositoryUnavailable = 9,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"githubRateLimited")]
+        GithubRateLimited = 10,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"githubUnavailable")]
+        GithubUnavailable = 11,
 
     }
 

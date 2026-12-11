@@ -9,7 +9,7 @@ const generatedDtos = 'src/PMIntelligent.API/Contracts/ApiContracts.g.cs';
 const generated = [
   spec,
   generatedDtos,
-  'src/PMIntelligent.WebApp/src/api/generated',
+  'src/PMIntelligent.WebApp/src/shared/api/generated',
 ];
 const executableCs = [
   ':(glob)src/**/*.cs',

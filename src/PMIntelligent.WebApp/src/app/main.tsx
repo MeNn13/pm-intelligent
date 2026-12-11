@@ -1,9 +1,9 @@
 import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { getLoginUrl, listProducts, type CatalogProduct } from "./api/generated/client";
+import { getLoginUrl, listProducts, type CatalogProduct } from "../shared/api";
 import "./styles.css";
 
-const Catalog = lazy(() => import("./Catalog"));
+const Workspace = lazy(() => import("./Workspace"));
 
 function App() {
   const [result, setResult] = useState<CatalogProduct[] | "loading" | "anonymous" | "error">(
@@ -42,7 +42,7 @@ function App() {
         </p>
       ) : (
         <Suspense fallback={loading}>
-          <Catalog products={result} />
+          <Workspace products={result} />
         </Suspense>
       )}
     </main>

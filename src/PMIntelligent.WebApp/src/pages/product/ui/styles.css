@@ -1,0 +1,26 @@
+.product-layout {
+  --lg-sidebar-width: 10rem;
+}
+
+.product-content {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0 1rem 1rem;
+  overflow-wrap: anywhere;
+}
+
+.issue-description {
+  white-space: pre-wrap;
+}
+
+@media (width <= 36rem) {
+  .product-layout {
+    --lg-sidebar-width: 100%;
+
+    flex-direction: column;
+  }
+
+  .product-content {
+    padding-inline: 0;
+  }
+}

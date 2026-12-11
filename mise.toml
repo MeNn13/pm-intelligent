@@ -62,7 +62,12 @@ run = "npm run generate"
 
 [tasks.check]
 description = "Run all quality gates"
-depends = ["check:aspire", "check:docs", "check:workflows", "check:secrets", "audit:npm", "check:commits"]
+depends = ["check:architecture", "check:aspire", "check:docs", "check:workflows", "check:secrets", "audit:npm", "check:commits"]
+
+[tasks."check:architecture"]
+description = "Check server dependencies, EF Core placement and WebApp FSD imports"
+depends = ["install:web"]
+run = "node scripts/check-architecture.mjs"
 
 [tasks."check:aspire"]
 description = "Verify real Keycloak sign-in through Aspire in Chromium"
@@ -87,6 +92,7 @@ run = [
   "vacuum lint --no-update-check --remote=false --no-banner --details contract/openapi.json",
   "node scripts/quality.mjs breaking",
   "dotnet build src/PMIntelligent.slnx --no-restore -c Release",
+  "dotnet ef migrations has-pending-model-changes --project src/PMIntelligent.Infrastructure --startup-project src/PMIntelligent.Infrastructure --configuration Release --no-build",
   "dotnet format src/PMIntelligent.slnx --verify-no-changes --no-restore",
   "node scripts/quality.mjs coverage",
 ]

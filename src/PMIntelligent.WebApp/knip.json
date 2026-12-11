@@ -1,5 +1,5 @@
 {
-  "entry": ["src/main.tsx"],
+  "entry": ["src/app/main.tsx"],
   "project": ["src/**/*.{ts,tsx}"],
-  "ignore": ["src/api/generated/**"]
+  "ignore": ["src/shared/api/generated/**"]
 }
