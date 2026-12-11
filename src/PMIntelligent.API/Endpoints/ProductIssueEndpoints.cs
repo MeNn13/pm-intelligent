@@ -149,16 +149,20 @@ internal static class ProductIssueHttp
                 Results.BadRequest(new ProductError { Code = ProductErrorCode.InvalidRequest }),
             CatalogFailure { Kind: CatalogFailureKind.TrackerIssueEditRejected } failure =>
                 EditRejected(failure.Provider),
+            CatalogFailure { Kind: CatalogFailureKind.TrackerIssueDescriptionQuickAction } failure =>
+                EditRejected(failure.Provider, descriptionContainsQuickActions: true),
             IssueEditUnconfirmed unconfirmed =>
                 EditRejected(unconfirmed.Provider, MapIssue(unconfirmed.Current)),
             var failure => ProductHttp.Error(failure)
         };
 
-    private static IResult EditRejected(RepositoryProvider? provider, IssueDetail? current = null) =>
+    private static IResult EditRejected(RepositoryProvider? provider, IssueDetail? current = null,
+        bool? descriptionContainsQuickActions = null) =>
         Results.UnprocessableEntity(new IssueEditError
         {
             Code = IssueEditErrorCode.GithubIssueEditRejected,
             Provider = provider == RepositoryProvider.GitLab ? IssueEditErrorProvider.Gitlab : null,
+            DescriptionContainsQuickActions = descriptionContainsQuickActions,
             Current = current
         });
 

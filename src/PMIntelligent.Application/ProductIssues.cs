@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using Ardalis.Specification;
 using FluentResults;
 using PMIntelligent.Domain;
@@ -80,12 +81,24 @@ public sealed class ProductIssues(IReadRepositoryBase<ProductAggregate> products
     private async Task<Result<RepositoryIssue>> EditIssueAsync(RepositoryValueObject repository, string token, int number,
         IssueEdits edits, CancellationToken cancellationToken)
     {
-        var labelComparer = repository.Provider == RepositoryProvider.GitLab ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+        bool gitlab = repository.Provider == RepositoryProvider.GitLab;
+        var labelComparer = gitlab ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
         if (edits.Labels is { } labels
             && (labels.Original.Distinct(labelComparer).Count() != labels.Original.Count
                 || labels.Value.Distinct(labelComparer).Count() != labels.Value.Count))
         {
             return Result.Fail<RepositoryIssue>(new CatalogFailure(CatalogFailureKind.InvalidIssueEdit));
+        }
+
+        if (gitlab)
+        {
+            edits = edits with
+            {
+                Title = edits.Title is { } title ? title with { Value = title.Value.Trim() } : null,
+                Description = edits.Description is { } description
+                    ? description with { Value = description.Value.Replace("\r", "", StringComparison.Ordinal).TrimEnd(' ', '\t', '\n', '\v', '\f', '\0') }
+                    : null
+            };
         }
 
         bool SameLabels(IReadOnlyList<string> left, IReadOnlyList<string> right) => left.ToHashSet(labelComparer).SetEquals(right);
@@ -97,8 +110,14 @@ public sealed class ProductIssues(IReadRepositoryBase<ProductAggregate> products
             return await GetIssueAsync(repository, token, number, cancellationToken);
         }
 
-        var prepared = await tracking.PrepareEditAsync(repository, token, number, changes, cancellationToken);
-        if (prepared.IsFailed)
+        // GitLab can execute quick actions embedded in descriptions using the shared connection.
+        bool hasQuickActions = gitlab && changes.Description is { } changedDescription
+            && Regex.IsMatch(changedDescription.Value, @"^/[A-Za-z0-9_-]+(?:\s|$)", RegexOptions.Multiline | RegexOptions.NonBacktracking);
+        var prepared = hasQuickActions
+            ? Result.Fail<PreparedIssueEdit>(new CatalogFailure(CatalogFailureKind.TrackerIssueDescriptionQuickAction, repository.Provider))
+            : await tracking.PrepareEditAsync(repository, token, number, changes, cancellationToken);
+        if (prepared.IsFailed && (!gitlab || !prepared.Errors.Any(error => error is CatalogFailure
+            { Kind: CatalogFailureKind.TrackerIssueEditRejected or CatalogFailureKind.TrackerIssueDescriptionQuickAction })))
         {
             return Result.Fail<RepositoryIssue>(prepared.Errors);
         }
@@ -120,7 +139,12 @@ public sealed class ProductIssues(IReadRepositoryBase<ProductAggregate> products
             return Result.Fail<RepositoryIssue>(conflict);
         }
 
-        var saved = await tracking.EditAsync(repository, prepared.Value, cancellationToken);
+        if (prepared.IsFailed)
+        {
+            return Result.Fail<RepositoryIssue>(prepared.Errors);
+        }
+
+        var saved = await prepared.Value();
         return saved.IsSuccess && !ConfirmsEdit(changes, saved.Value, SameLabels, repository.Provider)
             ? Result.Fail<RepositoryIssue>(new IssueEditUnconfirmed(saved.Value, repository.Provider))
             : saved;

@@ -31,11 +31,11 @@ public sealed class GitLabIssues(HttpClient client, GitLabServers servers) : IGi
     public async Task<RepositoryIssueOptions> GetEditOptionsAsync(RepositoryValueObject repository, string token,
         CancellationToken cancellationToken)
     {
-        var labels = ListOptionsAsync<GitLabLabel>(repository, token, "labels", cancellationToken);
+        var labels = ReadLabelsAsync(repository, token, cancellationToken);
         var users = ListOptionsAsync<GitLabUser>(repository, token, "users", cancellationToken);
         await Task.WhenAll(labels, users);
         return new RepositoryIssueOptions(
-            (await labels).Where(label => !label.Archived).Select(label => label.Name).Distinct(StringComparer.Ordinal).ToArray(),
+            await labels,
             (await users).Where(user => user.IsActive).Select(user => user.Username).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
     }
 
@@ -45,7 +45,8 @@ public sealed class GitLabIssues(HttpClient client, GitLabServers servers) : IGi
         var fields = new GitLabIssueUpdate(changes.Title?.Value, changes.Description?.Value,
             changes.IsOpen?.Value switch { true => "reopen", false => "close", null => null },
             changes.Labels is { } labels ? await PrepareLabelsAsync(repository, token, labels, cancellationToken) : null,
-            changes.Assignees is { } assignees ? await ResolveAssigneesAsync(repository, token, assignees, cancellationToken) : null);
+            changes.Assignees is { } assignees
+                ? await ResolveAssigneesAsync(repository, token, number, assignees, cancellationToken) : null);
         return () => EditAsync(repository, token, number, fields, cancellationToken);
     }
 
@@ -58,38 +59,46 @@ public sealed class GitLabIssues(HttpClient client, GitLabServers servers) : IGi
     }
 
     private async Task<string> PrepareLabelsAsync(RepositoryValueObject repository, string token,
-        IssueFieldEdit<IReadOnlyList<string>> edit, CancellationToken cancellationToken)
-    {
-        string[] additions = edit.Value.Except(edit.Original, StringComparer.Ordinal).ToArray();
-        if (additions.Length > 0)
-        {
-            var labels = await ListOptionsAsync<GitLabLabel>(repository, token, "labels", cancellationToken);
-            var available = labels.Where(label => !label.Archived).Select(label => label.Name);
-            if (additions.Except(available, StringComparer.Ordinal).Any())
-            {
-                throw new RepositoryRequestException(HttpStatusCode.UnprocessableEntity, rateLimited: false);
-            }
-        }
-        return string.Join(',', edit.Value);
-    }
+        IssueFieldEdit<IReadOnlyList<string>> edit, CancellationToken cancellationToken) =>
+        await IssueSelections.AdditionsAvailableAsync(edit, StringComparer.Ordinal,
+            () => ReadLabelsAsync(repository, token, cancellationToken))
+            ? string.Join(',', edit.Value)
+            : throw new RepositoryRequestException(HttpStatusCode.UnprocessableEntity, rateLimited: false);
 
-    private async Task<long[]> ResolveAssigneesAsync(RepositoryValueObject repository, string token,
+    private async Task<IReadOnlyList<string>> ReadLabelsAsync(RepositoryValueObject repository, string token,
+        CancellationToken cancellationToken) =>
+        (await ListOptionsAsync<GitLabLabel>(repository, token, "labels", cancellationToken))
+            .Where(label => !label.Archived)
+            .Select(label => label.Name)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+    private async Task<long[]> ResolveAssigneesAsync(RepositoryValueObject repository, string token, int number,
         IssueFieldEdit<IReadOnlyList<string>> edit, CancellationToken cancellationToken)
     {
         if (edit.Value.Count == 0)
         {
-            return [];
+            return [0];
         }
 
         var users = await ListOptionsAsync<GitLabUser>(repository, token, "users", cancellationToken);
         var original = edit.Original.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var ids = users.Where(user => user.IsActive || original.Contains(user.Username))
             .ToLookup(user => user.Username, user => user.Id, StringComparer.OrdinalIgnoreCase);
+        GitLabAssignee[] existing = [];
+        if (edit.Value.Any(username => original.Contains(username) && !ids.Contains(username)))
+        {
+            using var response = await SendAsync(HttpMethod.Get, repository, token, $"issues/{number}", cancellationToken);
+            existing = (await ReadIssueDataAsync(response, cancellationToken)).Assignees;
+        }
+
         var selectedIds = new List<long>();
         foreach (string username in edit.Value)
         {
             var matches = ids[username];
-            long id = matches.FirstOrDefault();
+            long id = original.Contains(username) && !ids.Contains(username)
+                ? existing.FirstOrDefault(assignee => string.Equals(assignee.Username, username, StringComparison.OrdinalIgnoreCase))?.Id ?? 0
+                : matches.FirstOrDefault();
             if (id <= 0 || matches.Any(match => match != id))
             {
                 throw new RepositoryRequestException(HttpStatusCode.UnprocessableEntity, rateLimited: false);
@@ -124,7 +133,7 @@ public sealed class GitLabIssues(HttpClient client, GitLabServers servers) : IGi
     private static async Task<RepositoryIssue> ReadIssueAsync(HttpResponseMessage response, RepositoryValueObject repository,
         CancellationToken cancellationToken)
     {
-        var issue = await response.Content.ReadFromJsonAsync<GitLabIssue>(cancellationToken) ?? throw new JsonException();
+        var issue = await ReadIssueDataAsync(response, cancellationToken);
         return new RepositoryIssue(issue.Iid, issue.Title, issue.Description, issue.State switch
         {
             "opened" => true,
@@ -132,6 +141,9 @@ public sealed class GitLabIssues(HttpClient client, GitLabServers servers) : IGi
             _ => throw new JsonException()
         }, $"{repository.Url}/-/issues/{issue.Iid}", issue.Labels, issue.Assignees.Select(assignee => assignee.Username).ToArray());
     }
+
+    private static async Task<GitLabIssue> ReadIssueDataAsync(HttpResponseMessage response, CancellationToken cancellationToken) =>
+        await response.Content.ReadFromJsonAsync<GitLabIssue>(cancellationToken) ?? throw new JsonException();
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, RepositoryValueObject repository, string token,
         string path, CancellationToken cancellationToken, HttpContent? content = null)
@@ -172,7 +184,7 @@ public sealed class GitLabIssues(HttpClient client, GitLabServers servers) : IGi
         public GitLabAssignee[] Assignees { get; init; } = [];
     }
 
-    private sealed record GitLabAssignee(string Username);
+    private sealed record GitLabAssignee(long Id, string Username);
     private sealed record GitLabLabel(string Name, bool Archived);
     private sealed record GitLabUser(long Id, string Username, string State)
     {

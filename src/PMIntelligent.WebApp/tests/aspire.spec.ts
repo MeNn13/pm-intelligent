@@ -301,7 +301,7 @@ test("company GitLab editor preserves drafts and confirms all five fields in the
   expect(await readTracker()).toMatchObject({ title: "Согласовать план", state: "closed" });
 
   await updateTrackerDescription("Обновлено в GitLab.");
-  await title.fill("Уточнить план");
+  await title.fill("  Уточнить план  ");
   await save.press("Enter");
   await expect(saved).toBeVisible();
   expect(await readTracker()).toMatchObject({
@@ -313,7 +313,7 @@ test("company GitLab editor preserves drafts and confirms all five fields in the
   });
 
   await edit.press("Enter");
-  await description.fill("Описание из черновика.");
+  await description.fill("Описание из черновика.\n");
   await state("Открыта").press("ArrowRight");
   await selection("Метки", "Bug").press("Space");
   await selection("Исполнители", "bob").press("Space");

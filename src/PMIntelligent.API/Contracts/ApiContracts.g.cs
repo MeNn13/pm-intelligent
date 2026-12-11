@@ -303,6 +303,12 @@ namespace PMIntelligent.API.Contracts
         public IssueEditErrorProvider? Provider { get; set; } = default!;
 
         /// <summary>
+        /// Set when a GitLab description contains a line that could run a quick action.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("descriptionContainsQuickActions")]
+        public bool? DescriptionContainsQuickActions { get; set; } = default!;
+
+        /// <summary>
         /// Issue returned by the tracker when it accepted the request but did not apply every change.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("current")]

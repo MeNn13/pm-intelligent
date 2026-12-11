@@ -192,6 +192,8 @@ export interface IssueEditError {
   code: IssueEditErrorCode;
   /** Set to gitlab when the connected tracker is GitLab. */
   provider?: IssueEditErrorProvider;
+  /** Set when a GitLab description contains a line that could run a quick action. */
+  descriptionContainsQuickActions?: true;
   /** Issue returned by the tracker when it accepted the request but did not apply every change. */
   current?: IssueDetail;
 }

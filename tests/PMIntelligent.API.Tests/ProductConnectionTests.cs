@@ -280,7 +280,7 @@ public sealed class ProductConnectionTests
         Assert.Equal(new[] { "alice" }, issue.Assignees);
         string issueUrl = $"{url}/issues/8";
         string optionsUrl = $"{url}/issues/edit-options";
-        var title = new { original = issue.Title, value = "Release planning" };
+        var title = new { original = issue.Title, value = "  Release planning  " };
         using var forbiddenEdit = await reader.PatchAsJsonAsync(issueUrl, new { title });
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenEdit.StatusCode);
         using var forbiddenOptions = await reader.GetAsync(optionsUrl);
@@ -318,7 +318,7 @@ public sealed class ProductConnectionTests
 
         var resolved = new
         {
-            description = new { original = conflictBody.Current.Description, value = "My draft" },
+            description = new { original = conflictBody.Current.Description, value = "My draft\r\n" },
             state = new { original = "open", value = "closed" },
             labels = new { original = new[] { "Bug" }, value = Array.Empty<string>() },
             assignees = new { original = new[] { "bob" }, value = Array.Empty<string>() }
@@ -342,6 +342,13 @@ public sealed class ProductConnectionTests
             new { labels = new { original = Array.Empty<string>(), value = new[] { "BUG" } } });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, unknownLabel.StatusCode);
         Assert.Empty(gitlab.Labels);
+        using var conflictWithUnknownLabel = await reader.PatchAsJsonAsync(issueUrl, new
+        {
+            title,
+            labels = new { original = Array.Empty<string>(), value = new[] { "BUG" } }
+        });
+        Assert.Equal(HttpStatusCode.Conflict, conflictWithUnknownLabel.StatusCode);
+        Assert.True((await conflictWithUnknownLabel.Content.ReadFromJsonAsync<IssueEditConflict>())!.TitleChanged);
         using var unknownAssignee = await reader.PatchAsJsonAsync(issueUrl,
             new { assignees = new { original = Array.Empty<string>(), value = new[] { "unknown" } } });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, unknownAssignee.StatusCode);
@@ -357,6 +364,23 @@ public sealed class ProductConnectionTests
         Assert.Equal(IssueEditErrorCode.GithubIssueEditRejected, incompleteBody.Code);
         Assert.Equal(IssueEditErrorProvider.Gitlab, incompleteBody.Provider);
         Assert.Equal(new[] { "alice" }, incompleteBody.Current!.Assignees);
+
+        gitlab.SingleAssigneeOnly = false;
+        gitlab.AssigneeIds = [44];
+        using var keepExisting = await reader.PatchAsJsonAsync(issueUrl, new
+        {
+            assignees = new { original = new[] { "guest" }, value = new[] { "guest", "bob" } }
+        });
+        Assert.Equal(HttpStatusCode.OK, keepExisting.StatusCode);
+        Assert.Equal(new[] { 44, 22 }, gitlab.AssigneeIds);
+
+        using var descriptionWithQuickAction = await reader.PatchAsJsonAsync(issueUrl, new
+        {
+            description = new { original = "My draft", value = "New description\n/close" }
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, descriptionWithQuickAction.StatusCode);
+        Assert.True((await descriptionWithQuickAction.Content.ReadFromJsonAsync<IssueEditError>())!.DescriptionContainsQuickActions);
+        Assert.Equal("My draft", gitlab.Description);
         using var missing = await reader.GetAsync($"{url}/issues/99");
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
@@ -747,7 +771,7 @@ public sealed class ProductConnectionTests
         public string Description { get; set; } = "Confirm release date";
         public string State { get; private set; } = "closed";
         public string[] Labels { get; private set; } = ["bug"];
-        public int[] AssigneeIds { get; private set; } = [11];
+        public int[] AssigneeIds { get; set; } = [11];
         public bool DenyWrite { get; set; }
         public bool SingleAssigneeOnly { get; set; }
 
@@ -780,12 +804,16 @@ public sealed class ProductConnectionTests
                 {
                     switch (field.Name)
                     {
-                        case "title": Title = field.Value.GetString()!; break;
-                        case "description": Description = field.Value.GetString()!; break;
+                        case "title": Title = field.Value.GetString()!.Trim(); break;
+                        case "description": Description = field.Value.GetString()!.TrimEnd(); break;
                         case "state_event": State = field.Value.GetString() == "reopen" ? "opened" : "closed"; break;
                         case "labels": Labels = field.Value.GetString()!.Split(',', StringSplitOptions.RemoveEmptyEntries); break;
                         case "assignee_ids":
                             AssigneeIds = field.Value.Deserialize<int[]>()!;
+                            if (AssigneeIds is [0])
+                            {
+                                AssigneeIds = [];
+                            }
                             if (SingleAssigneeOnly)
                             {
                                 AssigneeIds = AssigneeIds.Take(1).ToArray();
@@ -807,7 +835,7 @@ public sealed class ProductConnectionTests
                 state = State,
                 description = Description,
                 labels = Labels,
-                assignees = AssigneeIds.Select(id => new { id, username = id == 11 ? "alice" : "bob" })
+                assignees = AssigneeIds.Select(id => new { id, username = id switch { 11 => "alice", 22 => "bob", 44 => "guest", _ => throw new InvalidOperationException() } })
             });
             string? json = (resource, uri.Query) switch
             {

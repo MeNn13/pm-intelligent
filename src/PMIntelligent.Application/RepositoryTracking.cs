@@ -33,6 +33,7 @@ public sealed record RepositoryIssuePage(IReadOnlyList<RepositoryIssueSummary> I
 public sealed record RepositoryIssue(int Number, string Title, string? Description, bool IsOpen, string Url,
     IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? Assignees = null);
 public sealed record RepositoryIssueOptions(IReadOnlyList<string> Labels, IReadOnlyList<string> Assignees);
+public delegate Task<Result<RepositoryIssue>> PreparedIssueEdit();
 
 public sealed class RepositoryRequestException(HttpStatusCode status, bool rateLimited) : Exception
 {
@@ -57,13 +58,15 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
         RequestAsync(repository, () => TrackerFor(repository).GetEditOptionsAsync(repository, token, cancellationToken),
             IssueOperation.List, cancellationToken);
 
-    public Task<Result<Func<Task<RepositoryIssue>>>> PrepareEditAsync(RepositoryValueObject repository, string token,
-        int number, IssueEdits changes, CancellationToken cancellationToken) =>
-        RequestAsync(repository, () => TrackerFor(repository).PrepareEditAsync(repository, token, number, changes, cancellationToken),
+    public async Task<Result<PreparedIssueEdit>> PrepareEditAsync(RepositoryValueObject repository, string token,
+        int number, IssueEdits changes, CancellationToken cancellationToken)
+    {
+        var prepared = await RequestAsync(repository,
+            () => TrackerFor(repository).PrepareEditAsync(repository, token, number, changes, cancellationToken),
             IssueOperation.PrepareEdit, cancellationToken);
-
-    public Task<Result<RepositoryIssue>> EditAsync(RepositoryValueObject repository, Func<Task<RepositoryIssue>> write,
-        CancellationToken cancellationToken) => RequestAsync(repository, write, IssueOperation.Edit, cancellationToken);
+        return prepared.Map<PreparedIssueEdit>(write =>
+            () => RequestAsync(repository, write, IssueOperation.Edit, cancellationToken));
+    }
 
     private IRepositoryIssues TrackerFor(RepositoryValueObject repository) =>
         repository.Provider == RepositoryProvider.GitHub ? github : gitlab;

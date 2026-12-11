@@ -344,6 +344,8 @@ model IssueEditError {
   code: IssueEditErrorCode;
   @doc("Set to gitlab when the connected tracker is GitLab.")
   provider?: "gitlab";
+  @doc("Set when a GitLab description contains a line that could run a quick action.")
+  descriptionContainsQuickActions?: true;
   @doc("Issue returned by the tracker when it accepted the request but did not apply every change.")
   current?: IssueDetail;
 }

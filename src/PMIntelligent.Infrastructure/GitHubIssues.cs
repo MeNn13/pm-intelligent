@@ -41,8 +41,10 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
     public async Task<Func<Task<RepositoryIssue>>> PrepareEditAsync(RepositoryValueObject repository, string token, int number,
         IssueEdits changes, CancellationToken cancellationToken)
     {
-        if (!await AdditionsAvailableAsync(changes.Labels, () => ReadLabelsAsync(repository, token, cancellationToken))
-            || !await AdditionsAvailableAsync(changes.Assignees, () => ReadAssigneesAsync(repository, token, cancellationToken)))
+        if (!await IssueSelections.AdditionsAvailableAsync(changes.Labels, StringComparer.OrdinalIgnoreCase,
+                () => ReadLabelsAsync(repository, token, cancellationToken))
+            || !await IssueSelections.AdditionsAvailableAsync(changes.Assignees, StringComparer.OrdinalIgnoreCase,
+                () => ReadAssigneesAsync(repository, token, cancellationToken)))
         {
             throw new RepositoryRequestException(HttpStatusCode.UnprocessableEntity, rateLimited: false);
         }
@@ -71,18 +73,6 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
         {
             fields.Add(name, value);
         }
-    }
-
-    private static async Task<bool> AdditionsAvailableAsync(IssueFieldEdit<IReadOnlyList<string>>? edit,
-        Func<Task<IReadOnlyList<string>>> readOptions)
-    {
-        if (edit is null)
-        {
-            return true;
-        }
-
-        string[] additions = edit.Value.Except(edit.Original, StringComparer.OrdinalIgnoreCase).ToArray();
-        return additions.Length == 0 || !additions.Except(await readOptions(), StringComparer.OrdinalIgnoreCase).Any();
     }
 
     private Task<IReadOnlyList<string>> ReadLabelsAsync(RepositoryValueObject repository, string token,

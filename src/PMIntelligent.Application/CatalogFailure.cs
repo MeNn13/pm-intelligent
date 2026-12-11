@@ -15,6 +15,7 @@ public enum CatalogFailureKind
     TrackerRepositoryUnavailable,
     TrackerRateLimited,
     TrackerIssueEditRejected,
+    TrackerIssueDescriptionQuickAction,
     TrackerUnavailable
 }
 

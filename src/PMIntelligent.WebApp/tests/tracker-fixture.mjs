@@ -67,13 +67,15 @@ createServer(async (request, response) => {
         response.writeHead(422).end();
         return;
       }
-      if (typeof title === "string") current.title = title;
-      if (typeof description === "string") current.description = description;
+      if (typeof title === "string") current.title = title.trim();
+      if (typeof description === "string") current.description = description.trimEnd();
       if (state_event === "close") current.state = "closed";
       if (state_event === "reopen") current.state = "opened";
       if (typeof labels === "string") current.labels = labels ? labels.split(",") : [];
       if (Array.isArray(assignee_ids)) {
-        current.assignees = gitlabUsers.filter(({ id }) => assignee_ids.includes(id));
+        current.assignees = assignee_ids.includes(0)
+          ? []
+          : gitlabUsers.filter(({ id }) => assignee_ids.includes(id));
       }
     }
 

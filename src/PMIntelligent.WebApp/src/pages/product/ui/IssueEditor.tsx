@@ -54,13 +54,16 @@ function mergeConfirmedEdit(
   draft: ReturnType<typeof issueFields>,
   current: IssueDetail,
   sameLabels: (left: string[], right: string[]) => boolean,
+  tracker: Tracker,
 ) {
   const confirmed = issueFields(current);
+  const title = tracker === "GitLab" ? draft.title.trim() : draft.title;
+  const description =
+    tracker === "GitLab" ? draft.description.replaceAll("\r", "").trimEnd() : draft.description;
   return {
     ...original,
-    title: confirmed.title === draft.title ? current.title : original.title,
-    description:
-      confirmed.description === draft.description ? current.description : original.description,
+    title: confirmed.title === title ? current.title : original.title,
+    description: confirmed.description === description ? current.description : original.description,
     state: confirmed.state === draft.state ? current.state : original.state,
     labels: sameLabels(confirmed.labels, draft.labels) ? current.labels : original.labels,
     assignees: sameSelection(confirmed.assignees, draft.assignees)
@@ -199,14 +202,19 @@ export default function IssueEditor({
               values,
               response.data.current,
               sameLabels,
+              tracker,
             ),
           );
         }
-        setError(
-          response.data.code === "issueEditingUnavailable"
-            ? "Редактирование задач недоступно для этого подключения."
-            : `${tracker} не подтвердил все изменения. Проверьте значения полей и права токена.`,
-        );
+        if (response.data.descriptionContainsQuickActions) {
+          setError("Оформите строки с командами GitLab как код внутри строки.");
+        } else {
+          setError(
+            response.data.code === "issueEditingUnavailable"
+              ? "Редактирование задач недоступно для этого подключения."
+              : `${tracker} не подтвердил все изменения. Проверьте значения полей и права токена.`,
+          );
+        }
       } else setError(productErrorMessage(response, fallback));
     } catch {
       setError(fallback);

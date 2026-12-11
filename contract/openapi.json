@@ -1092,6 +1092,13 @@
             ],
             "description": "Set to gitlab when the connected tracker is GitLab."
           },
+          "descriptionContainsQuickActions": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Set when a GitLab description contains a line that could run a quick action."
+          },
           "current": {
             "allOf": [
               {
