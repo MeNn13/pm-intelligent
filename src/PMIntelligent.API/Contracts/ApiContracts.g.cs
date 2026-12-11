@@ -103,7 +103,7 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// Edits to a GitHub issue. Omit fields that the employee did not edit.
+    /// Edits to a GitHub or GitLab issue. Omit fields that the employee did not edit.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class EditIssueRequest
@@ -204,13 +204,13 @@ namespace PMIntelligent.API.Contracts
         public required string Url { get; set; }
 
         /// <summary>
-        /// GitHub labels currently attached to the issue, by name.
+        /// Labels currently attached to the issue, by name.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("labels")]
         public System.Collections.Generic.ICollection<string>? Labels { get; set; } = default!;
 
         /// <summary>
-        /// GitHub assignees currently attached to the issue, by login.
+        /// Assignees currently attached to the issue, by tracker login.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("assignees")]
         public System.Collections.Generic.ICollection<string>? Assignees { get; set; } = default!;
@@ -218,7 +218,7 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// GitHub changed at least one of the edited fields since it was read.
+    /// The tracker changed at least one of the edited fields since it was read.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class IssueEditConflict
@@ -233,7 +233,7 @@ namespace PMIntelligent.API.Contracts
         public required IssueEditConflictCode Code { get; set; }
 
         /// <summary>
-        /// Fresh issue from GitHub.
+        /// Fresh issue from the tracker.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("current")]
         [System.ComponentModel.DataAnnotations.Required]
@@ -281,7 +281,7 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// An issue edit that the connection or GitHub could not accept.
+    /// An issue edit that the connection or tracker could not accept.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class IssueEditError
@@ -296,7 +296,20 @@ namespace PMIntelligent.API.Contracts
         public required IssueEditErrorCode Code { get; set; }
 
         /// <summary>
-        /// Issue returned by GitHub when it accepted the request but did not apply every change.
+        /// Set to gitlab when the connected tracker is GitLab.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("provider")]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<IssueEditErrorProvider>))]
+        public IssueEditErrorProvider? Provider { get; set; } = default!;
+
+        /// <summary>
+        /// Set when a GitLab description contains a line that could run a quick action.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("descriptionContainsQuickActions")]
+        public bool? DescriptionContainsQuickActions { get; set; } = default!;
+
+        /// <summary>
+        /// Issue returned by the tracker when it accepted the request but did not apply every change.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("current")]
         public IssueDetail? Current { get; set; } = default!;
@@ -313,7 +326,7 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// Stable rejection codes for editing GitHub issues.
+    /// Stable rejection codes for editing repository issues.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public enum IssueEditErrorCode
@@ -328,7 +341,7 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// Available choices for editing a GitHub issue in the connected repository.
+    /// Available choices for editing an issue in the connected GitHub or GitLab repository.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class IssueEditOptions
@@ -391,14 +404,14 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// The original and requested set of label names or GitHub logins. Order is ignored.
+    /// The original and requested set of label names or tracker logins. Order is ignored. GitLab label names are case-sensitive.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class IssueSelectionChange
     {
 
         /// <summary>
-        /// Values originally read from GitHub.
+        /// Values originally read from the tracker.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("original")]
         [System.ComponentModel.DataAnnotations.Required]
@@ -445,7 +458,7 @@ namespace PMIntelligent.API.Contracts
     {
 
         /// <summary>
-        /// Lifecycle state originally read from GitHub.
+        /// Lifecycle state originally read from the tracker.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("original")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
@@ -510,7 +523,7 @@ namespace PMIntelligent.API.Contracts
     {
 
         /// <summary>
-        /// Value originally read from GitHub. An absent description is represented as an empty string.
+        /// Value originally read from the tracker. An absent description is represented as an empty string.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("original")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
@@ -831,6 +844,15 @@ namespace PMIntelligent.API.Contracts
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"issueEditConflict")]
         IssueEditConflict = 0,
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum IssueEditErrorProvider
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"gitlab")]
+        Gitlab = 0,
 
     }
 

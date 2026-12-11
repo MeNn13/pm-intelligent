@@ -13,6 +13,10 @@ import {
 const stateLabels = { open: "Открыта", closed: "Закрыта" } satisfies Record<IssueState, string>;
 const selectionFields = { labels: "Метки", assignees: "Исполнители" };
 const selectionKeys = ["labels", "assignees"] as const;
+type Tracker = "GitHub" | "GitLab";
+
+const exactName = (value: string) => value;
+const lowercaseName = (value: string) => value.toLowerCase();
 
 function issueFields(issue: IssueDetail) {
   return {
@@ -26,9 +30,9 @@ function issueFields(issue: IssueDetail) {
 
 const sameValue = <T,>(left: T, right: T) => left === right;
 
-function sameSelection(left: string[], right: string[]) {
-  const selected = new Set(left.map((value) => value.toLowerCase()));
-  return left.length === right.length && right.every((value) => selected.has(value.toLowerCase()));
+function sameSelection(left: string[], right: string[], nameKey = lowercaseName) {
+  const selected = new Set(left.map(nameKey));
+  return left.length === right.length && right.every((value) => selected.has(nameKey(value)));
 }
 
 function fieldChange<T>(original: T, value: T, equal = sameValue<T>) {
@@ -42,22 +46,26 @@ function resolveField<T>(
   current: T,
   equal = sameValue<T>,
 ) {
-  return choice === "github" || equal(base, draft) ? current : draft;
+  return choice === "current" || equal(base, draft) ? current : draft;
 }
 
 function mergeConfirmedEdit(
   original: IssueDetail,
   draft: ReturnType<typeof issueFields>,
   current: IssueDetail,
+  sameLabels: (left: string[], right: string[]) => boolean,
+  tracker: Tracker,
 ) {
   const confirmed = issueFields(current);
+  const title = tracker === "GitLab" ? draft.title.trim() : draft.title;
+  const description =
+    tracker === "GitLab" ? draft.description.replaceAll("\r", "").trimEnd() : draft.description;
   return {
     ...original,
-    title: confirmed.title === draft.title ? current.title : original.title,
-    description:
-      confirmed.description === draft.description ? current.description : original.description,
+    title: confirmed.title === title ? current.title : original.title,
+    description: confirmed.description === description ? current.description : original.description,
     state: confirmed.state === draft.state ? current.state : original.state,
-    labels: sameSelection(confirmed.labels, draft.labels) ? current.labels : original.labels,
+    labels: sameLabels(confirmed.labels, draft.labels) ? current.labels : original.labels,
     assignees: sameSelection(confirmed.assignees, draft.assignees)
       ? current.assignees
       : original.assignees,
@@ -67,10 +75,12 @@ function mergeConfirmedEdit(
 export default function IssueEditor({
   id,
   issue,
+  tracker,
   onClose,
 }: {
   id: string;
   issue: IssueDetail;
+  tracker: Tracker;
   onClose: (issue: IssueDetail, saved: boolean) => void;
 }) {
   const [baseIssue, setBaseIssue] = useState(issue);
@@ -87,6 +97,8 @@ export default function IssueEditor({
   const conflictHeading = useRef<HTMLHeadingElement>(null);
   const latestIssue = useRef(issue);
   const base = issueFields(baseIssue);
+  const labelKey = tracker === "GitLab" ? exactName : lowercaseName;
+  const sameLabels = (left: string[], right: string[]) => sameSelection(left, right, labelKey);
 
   useEffect(() => {
     titleField.current?.focus();
@@ -134,7 +146,7 @@ export default function IssueEditor({
           base.labels,
           draft.labels,
           original.labels,
-          sameSelection,
+          sameLabels,
         ),
         assignees: resolveField(
           choices.get("assignees"),
@@ -152,7 +164,7 @@ export default function IssueEditor({
     const title = fieldChange(original.title, values.title);
     const description = fieldChange(original.description, values.description);
     const state = fieldChange(original.state, values.state);
-    const labels = fieldChange(original.labels, values.labels, sameSelection);
+    const labels = fieldChange(original.labels, values.labels, sameLabels);
     const assignees = fieldChange(original.assignees, values.assignees, sameSelection);
     if (!title && !description && !state && !labels && !assignees) {
       onClose(latestIssue.current, false);
@@ -185,14 +197,24 @@ export default function IssueEditor({
         if (response.data.current) {
           latestIssue.current = response.data.current;
           setBaseIssue(
-            mergeConfirmedEdit(conflict?.current ?? baseIssue, values, response.data.current),
+            mergeConfirmedEdit(
+              conflict?.current ?? baseIssue,
+              values,
+              response.data.current,
+              sameLabels,
+              tracker,
+            ),
           );
         }
-        setError(
-          response.data.code === "issueEditingUnavailable"
-            ? "Редактирование задач доступно для продуктов с подключением к GitHub."
-            : "GitHub не подтвердил все изменения. Проверьте значения полей и права токена.",
-        );
+        if (response.data.descriptionContainsQuickActions) {
+          setError("Оформите строки с командами GitLab как код внутри строки.");
+        } else {
+          setError(
+            response.data.code === "issueEditingUnavailable"
+              ? "Редактирование задач недоступно для этого подключения."
+              : `${tracker} не подтвердил все изменения. Проверьте значения полей и права токена.`,
+          );
+        }
       } else setError(productErrorMessage(response, fallback));
     } catch {
       setError(fallback);
@@ -206,12 +228,13 @@ export default function IssueEditor({
       {conflict ? (
         <>
           <h4 ref={conflictHeading} tabIndex={-1}>
-            Задача изменилась в GitHub
+            Задача изменилась в {tracker}
           </h4>
           <p>Выберите, какую версию сохранить для каждого изменившегося поля.</p>
           {conflict.titleChanged && (
             <ConflictField
               name="title"
+              tracker={tracker}
               label="Заголовок"
               current={conflict.current.title}
               draft={draft.title}
@@ -220,6 +243,7 @@ export default function IssueEditor({
           {conflict.descriptionChanged && (
             <ConflictField
               name="description"
+              tracker={tracker}
               label="Описание"
               current={conflict.current.description ?? ""}
               draft={draft.description}
@@ -228,6 +252,7 @@ export default function IssueEditor({
           {conflict.stateChanged && (
             <ConflictField
               name="state"
+              tracker={tracker}
               label="Состояние"
               current={stateLabels[conflict.current.state]}
               draft={stateLabels[draft.state]}
@@ -239,6 +264,7 @@ export default function IssueEditor({
                 <ConflictField
                   key={key}
                   name={key}
+                  tracker={tracker}
                   label={selectionFields[key]}
                   current={conflict.current[key] ?? []}
                   draft={draft[key]}
@@ -283,6 +309,7 @@ export default function IssueEditor({
               <IssueSelection
                 key={key}
                 label={selectionFields[key]}
+                nameKey={key === "labels" ? labelKey : lowercaseName}
                 options={options[key]}
                 original={base[key]}
                 selected={draft[key]}
@@ -324,6 +351,7 @@ export default function IssueEditor({
 
 function IssueSelection({
   label,
+  nameKey,
   options,
   original,
   selected,
@@ -331,16 +359,17 @@ function IssueSelection({
   onChange,
 }: {
   label: string;
+  nameKey: (value: string) => string;
   options: string[];
   original: string[];
   selected: string[];
   disabled: boolean;
   onChange: (selected: string[]) => void;
 }) {
-  const selectedByName = new Map(selected.map((value) => [value.toLowerCase(), value]));
+  const selectedByName = new Set(selected.map(nameKey));
   const choices = [
     ...new Map(
-      [...options, ...original, ...selected].map((value) => [value.toLowerCase(), value]),
+      [...options, ...original, ...selected].map((value) => [nameKey(value), value]),
     ).values(),
   ];
   return (
@@ -351,12 +380,12 @@ function IssueSelection({
         <label key={value} className="issue-option">
           <Checkbox
             disabled={disabled}
-            checked={selectedByName.has(value.toLowerCase())}
+            checked={selectedByName.has(nameKey(value))}
             onCheckedChange={(checked) =>
               onChange(
                 checked
                   ? [...selected, value]
-                  : selected.filter((item) => item.toLowerCase() !== value.toLowerCase()),
+                  : selected.filter((item) => nameKey(item) !== nameKey(value)),
               )
             }
           />
@@ -369,11 +398,13 @@ function IssueSelection({
 
 function ConflictField({
   name,
+  tracker,
   label,
   current,
   draft,
 }: {
   name: string;
+  tracker: Tracker;
   label: string;
   current: string | string[];
   draft: string | string[];
@@ -384,8 +415,8 @@ function ConflictField({
     <fieldset>
       <legend>{label}</legend>
       <label>
-        <input type="radio" name={name} value="github" aria-describedby={currentId} required />{" "}
-        Версия из GitHub
+        <input type="radio" name={name} value="current" aria-describedby={currentId} required />{" "}
+        Версия из {tracker}
       </label>
       <ConflictValue id={currentId} value={current} />
       <label>

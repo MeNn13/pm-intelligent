@@ -217,19 +217,20 @@ public sealed class ProductConnectionTests
     [InlineData("https://gitlab.com")]
     [InlineData("https://git.company.test:8443")]
     [InlineData("https://git.company.test:8443/tools/~gitlab")]
-    public async Task EmployeeConnectsNestedGitLabProjectAndReadsIssues(string serverUrl)
+    public async Task EmployeesReadAndEditIssuesInNestedGitLabProject(string serverUrl)
     {
         await using var postgres = new PostgreSqlBuilder("postgres:18.3")
             .WithLabel("io.pm-intelligent.project", "pm-intelligent").Build();
         await postgres.StartAsync();
         using var original = new WebApplicationFactory<Program>();
         using var configured = ConfigureApplication(original, postgres);
+        var gitlab = new GitLabFixture(new Uri(serverUrl));
         using var application = configured.WithWebHostBuilder(builder =>
         {
             _ = builder.UseSetting("GitLab:AllowedBaseUrls:0", "https://git.company.test:8443");
             _ = builder.UseSetting("GitLab:AllowedBaseUrls:1", "https://git.company.test:8443/tools/~gitlab");
             _ = builder.ConfigureServices(services => services.AddHttpClient("GitLabIssues")
-                .ConfigurePrimaryHttpMessageHandler(() => new GitLabFixture(new Uri(serverUrl))));
+                .ConfigurePrimaryHttpMessageHandler(() => gitlab));
         });
         await using var scope = application.Services.CreateAsyncScope();
         var identity = scope.ServiceProvider.GetRequiredService<ResolveEmployeeIdentity>();
@@ -275,10 +276,111 @@ public sealed class ProductConnectionTests
         Assert.Equal(IssueState.Closed, issue.State);
         Assert.Equal("Confirm release date", issue.Description);
         Assert.Equal($"{repositoryUrl}/-/issues/8", issue.Url);
-        using var unsupported = await client.PatchAsJsonAsync($"{url}/issues/8",
-            new { title = new { original = issue.Title, value = "Another title" } });
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, unsupported.StatusCode);
-        Assert.Equal(IssueEditErrorCode.IssueEditingUnavailable, (await unsupported.Content.ReadFromJsonAsync<IssueEditError>())!.Code);
+        Assert.Equal(new[] { "bug" }, issue.Labels);
+        Assert.Equal(new[] { "alice" }, issue.Assignees);
+        string issueUrl = $"{url}/issues/8";
+        string optionsUrl = $"{url}/issues/edit-options";
+        var title = new { original = issue.Title, value = "  Release planning  " };
+        using var forbiddenEdit = await reader.PatchAsJsonAsync(issueUrl, new { title });
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenEdit.StatusCode);
+        using var forbiddenOptions = await reader.GetAsync(optionsUrl);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenOptions.StatusCode);
+        Assert.Equal("Release", gitlab.Title);
+
+        using var grantEditor = await SetRoleAsync(client, product.Id, colleague, "editor");
+        Assert.Equal(HttpStatusCode.NoContent, grantEditor.StatusCode);
+        var options = (await reader.GetFromJsonAsync<IssueEditOptions>(optionsUrl))!;
+        Assert.Equal(new[] { "bug", "Bug" }, options.Labels);
+        Assert.Equal(new[] { "alice", "bob" }, options.Assignees);
+
+        gitlab.Description = "Updated directly in GitLab";
+        var state = new { original = "closed", value = "open" };
+        var labels = new { original = new[] { "bug" }, value = new[] { "Bug" } };
+        var assignees = new { original = new[] { "alice" }, value = new[] { "bob" } };
+        using var reopened = await reader.PatchAsJsonAsync(issueUrl, new { title, state, labels, assignees });
+        Assert.Equal(HttpStatusCode.OK, reopened.StatusCode);
+        Assert.Equal("Release planning", gitlab.Title);
+        Assert.Equal("Updated directly in GitLab", gitlab.Description);
+        Assert.Equal("opened", gitlab.State);
+        Assert.Equal(new[] { "Bug" }, gitlab.Labels);
+        Assert.Equal(new[] { 22 }, gitlab.AssigneeIds);
+
+        using var conflict = await reader.PatchAsJsonAsync(issueUrl, new
+        {
+            description = new { original = issue.Description, value = "My draft" },
+            state = new { original = "open", value = "closed" }
+        });
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        var conflictBody = (await conflict.Content.ReadFromJsonAsync<IssueEditConflict>())!;
+        Assert.True(conflictBody.DescriptionChanged);
+        Assert.Equal("Updated directly in GitLab", conflictBody.Current.Description);
+        Assert.Equal("opened", gitlab.State);
+
+        var resolved = new
+        {
+            description = new { original = conflictBody.Current.Description, value = "My draft\r\n" },
+            state = new { original = "open", value = "closed" },
+            labels = new { original = new[] { "Bug" }, value = Array.Empty<string>() },
+            assignees = new { original = new[] { "bob" }, value = Array.Empty<string>() }
+        };
+        gitlab.DenyWrite = true;
+        using var rejected = await client.PatchAsJsonAsync(issueUrl, resolved);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rejected.StatusCode);
+        var rejectedBody = (await rejected.Content.ReadFromJsonAsync<IssueEditError>())!;
+        Assert.Equal(IssueEditErrorCode.GithubIssueEditRejected, rejectedBody.Code);
+        Assert.Equal(IssueEditErrorProvider.Gitlab, rejectedBody.Provider);
+        Assert.Equal("Updated directly in GitLab", gitlab.Description);
+        gitlab.DenyWrite = false;
+        using var closedAgain = await client.PatchAsJsonAsync(issueUrl, resolved);
+        Assert.Equal(HttpStatusCode.OK, closedAgain.StatusCode);
+        Assert.Equal("My draft", gitlab.Description);
+        Assert.Equal("closed", gitlab.State);
+        Assert.Empty(gitlab.Labels);
+        Assert.Empty(gitlab.AssigneeIds);
+
+        using var unknownLabel = await reader.PatchAsJsonAsync(issueUrl,
+            new { labels = new { original = Array.Empty<string>(), value = new[] { "BUG" } } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, unknownLabel.StatusCode);
+        Assert.Empty(gitlab.Labels);
+        using var conflictWithUnknownLabel = await reader.PatchAsJsonAsync(issueUrl, new
+        {
+            title,
+            labels = new { original = Array.Empty<string>(), value = new[] { "BUG" } }
+        });
+        Assert.Equal(HttpStatusCode.Conflict, conflictWithUnknownLabel.StatusCode);
+        Assert.True((await conflictWithUnknownLabel.Content.ReadFromJsonAsync<IssueEditConflict>())!.TitleChanged);
+        using var unknownAssignee = await reader.PatchAsJsonAsync(issueUrl,
+            new { assignees = new { original = Array.Empty<string>(), value = new[] { "unknown" } } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, unknownAssignee.StatusCode);
+        Assert.Empty(gitlab.AssigneeIds);
+
+        gitlab.SingleAssigneeOnly = true;
+        using var incomplete = await reader.PatchAsJsonAsync(issueUrl, new
+        {
+            assignees = new { original = Array.Empty<string>(), value = new[] { "alice", "bob" } }
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, incomplete.StatusCode);
+        var incompleteBody = (await incomplete.Content.ReadFromJsonAsync<IssueEditError>())!;
+        Assert.Equal(IssueEditErrorCode.GithubIssueEditRejected, incompleteBody.Code);
+        Assert.Equal(IssueEditErrorProvider.Gitlab, incompleteBody.Provider);
+        Assert.Equal(new[] { "alice" }, incompleteBody.Current!.Assignees);
+
+        gitlab.SingleAssigneeOnly = false;
+        gitlab.AssigneeIds = [44];
+        using var keepExisting = await reader.PatchAsJsonAsync(issueUrl, new
+        {
+            assignees = new { original = new[] { "guest" }, value = new[] { "guest", "bob" } }
+        });
+        Assert.Equal(HttpStatusCode.OK, keepExisting.StatusCode);
+        Assert.Equal(new[] { 44, 22 }, gitlab.AssigneeIds);
+
+        using var descriptionWithQuickAction = await reader.PatchAsJsonAsync(issueUrl, new
+        {
+            description = new { original = "My draft", value = "New description\n/close" }
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, descriptionWithQuickAction.StatusCode);
+        Assert.True((await descriptionWithQuickAction.Content.ReadFromJsonAsync<IssueEditError>())!.DescriptionContainsQuickActions);
+        Assert.Equal("My draft", gitlab.Description);
         using var missing = await reader.GetAsync($"{url}/issues/99");
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
@@ -665,45 +767,106 @@ public sealed class ProductConnectionTests
 
     private sealed class GitLabFixture(Uri server) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public string Title { get; private set; } = "Release";
+        public string Description { get; set; } = "Confirm release date";
+        public string State { get; private set; } = "closed";
+        public string[] Labels { get; private set; } = ["bug"];
+        public int[] AssigneeIds { get; set; } = [11];
+        public bool DenyWrite { get; set; }
+        public bool SingleAssigneeOnly { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            string path = $"{server.AbsolutePath.TrimEnd('/')}/api/v4/projects/acme%2Fplatform%2Fplanning/issues";
+            string path = $"{server.AbsolutePath.TrimEnd('/')}/api/v4/projects/acme%2Fplatform%2Fplanning/";
             const string first = """{"id":7000,"iid":7,"title":"Planning","state":"opened"}""";
             const string second = """{"id":9000,"iid":9,"title":"Roadmap","state":"opened"}""";
-            const string closed = """{"id":8000,"iid":8,"title":"Release","state":"closed","description":"Confirm release date"}""";
             var uri = request.RequestUri!;
             Assert.Equal(server.GetLeftPart(UriPartial.Authority), uri.GetLeftPart(UriPartial.Authority));
             Assert.StartsWith(path, uri.AbsolutePath);
             if (Assert.Single(request.Headers.GetValues("PRIVATE-TOKEN")) != "valid-fixture-token")
             {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized)
                 {
                     Content = new StringContent("expired-fixture-token")
-                });
+                };
             }
 
-            string? json = (uri.AbsolutePath[path.Length..], uri.Query) switch
+            string resource = uri.AbsolutePath[path.Length..];
+            if (request.Method == HttpMethod.Put)
             {
-                ("", "?state=opened&per_page=30&page=1") => $"[{first}]",
-                ("", "?state=opened&per_page=30&page=2") => $"[{second}]",
-                ("", "?state=closed&per_page=30&page=1") => $"[{closed}]",
-                ("/8", "") => closed,
+                Assert.Equal("issues/8", resource);
+                if (DenyWrite)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                }
+                var payload = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
+                foreach (var field in payload.EnumerateObject())
+                {
+                    switch (field.Name)
+                    {
+                        case "title": Title = field.Value.GetString()!.Trim(); break;
+                        case "description": Description = field.Value.GetString()!.TrimEnd(); break;
+                        case "state_event": State = field.Value.GetString() == "reopen" ? "opened" : "closed"; break;
+                        case "labels": Labels = field.Value.GetString()!.Split(',', StringSplitOptions.RemoveEmptyEntries); break;
+                        case "assignee_ids":
+                            AssigneeIds = field.Value.Deserialize<int[]>()!;
+                            if (AssigneeIds is [0])
+                            {
+                                AssigneeIds = [];
+                            }
+                            if (SingleAssigneeOnly)
+                            {
+                                AssigneeIds = AssigneeIds.Take(1).ToArray();
+                            }
+                            break;
+                        default: Assert.Fail($"Unexpected GitLab update field {field.Name}"); break;
+                    }
+                }
+            }
+            else
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+            }
+
+            string editable = JsonSerializer.Serialize(new
+            {
+                iid = 8,
+                title = Title,
+                state = State,
+                description = Description,
+                labels = Labels,
+                assignees = AssigneeIds.Select(id => new { id, username = id switch { 11 => "alice", 22 => "bob", 44 => "guest", _ => throw new InvalidOperationException() } })
+            });
+            string? json = (resource, uri.Query) switch
+            {
+                ("issues", "?state=opened&per_page=30&page=1") => State == "opened" ? $"[{first},{editable}]" : $"[{first}]",
+                ("issues", "?state=opened&per_page=30&page=2") => $"[{second}]",
+                ("issues", "?state=closed&per_page=30&page=1") => State == "closed" ? $"[{editable}]" : "[]",
+                ("issues/8", "") => editable,
+                ("labels", "?per_page=100&page=1") => """[{"name":"bug"}]""",
+                ("labels", "?per_page=100&page=2") => """[{"name":"Bug"},{"name":"retired","archived":true}]""",
+                ("users", "?per_page=100&page=1") => """[{"id":11,"username":"alice","state":"active"}]""",
+                ("users", "?per_page=100&page=2") => """[{"id":22,"username":"bob","state":"active"},{"id":33,"username":"blocked","state":"blocked"}]""",
                 _ => null
             };
             if (json is null)
             {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
             }
 
             var response = new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(json, null, "application/json")
             };
-            if (uri.Query == "?state=opened&per_page=30&page=1")
+            if (uri.Query == "?state=opened&per_page=30&page=1" || (resource == "users" && uri.Query == "?per_page=100&page=1"))
             {
                 response.Headers.Add("X-Next-Page", "2");
             }
-            return Task.FromResult(response);
+            if (resource == "labels" && uri.Query == "?per_page=100&page=1")
+            {
+                response.Headers.Add("Link", "<https://unused.example?page=2>; rel=\"next\"");
+            }
+            return response;
         }
     }
 }

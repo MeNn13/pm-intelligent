@@ -294,12 +294,12 @@ function IssueDetails({
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
-  const github = issue.url.startsWith("https://github.com/");
+  const tracker = issue.url.startsWith("https://github.com/") ? "GitHub" : "GitLab";
 
   function close(updated: IssueDetail, saved: boolean) {
     setIssue(updated);
     setEditing(false);
-    setStatus(saved ? "Изменения сохранены в GitHub." : "");
+    setStatus(saved ? `Изменения сохранены в ${tracker}.` : "");
     heading.current?.focus();
   }
 
@@ -310,19 +310,17 @@ function IssueDetails({
       </h3>
       <p>{issue.state === "open" ? "Открыта" : "Закрыта"}</p>
       {editing ? (
-        <IssueEditor id={id} issue={issue} onClose={close} />
+        <IssueEditor id={id} issue={issue} tracker={tracker} onClose={close} />
       ) : (
         <>
           <p className="issue-description">{issue.description || "У задачи нет описания."}</p>
-          {github && (
-            <dl>
-              <dt>Метки</dt>
-              <dd>{issue.labels?.join(", ") || "Нет меток"}</dd>
-              <dt>Исполнители</dt>
-              <dd>{issue.assignees?.join(", ") || "Нет исполнителей"}</dd>
-            </dl>
-          )}
-          {canEdit && github && (
+          <dl>
+            <dt>Метки</dt>
+            <dd>{issue.labels?.join(", ") || "Нет меток"}</dd>
+            <dt>Исполнители</dt>
+            <dd>{issue.assignees?.join(", ") || "Нет исполнителей"}</dd>
+          </dl>
+          {canEdit && (
             <Button
               onClick={() => {
                 setStatus("");
@@ -335,7 +333,7 @@ function IssueDetails({
         </>
       )}
       <p>
-        <a href={issue.url}>{github ? "Открыть в GitHub" : "Открыть в GitLab"}</a>
+        <a href={issue.url}>Открыть в {tracker}</a>
       </p>
       <output>{status}</output>
     </article>

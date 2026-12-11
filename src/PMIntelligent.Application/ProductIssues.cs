@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using Ardalis.Specification;
 using FluentResults;
 using PMIntelligent.Domain;
@@ -30,9 +31,10 @@ public sealed class RepositoryIssueConflict(RepositoryIssue current, bool titleC
     public bool HasConflicts => TitleChanged || DescriptionChanged || StateChanged || LabelsChanged || AssigneesChanged;
 }
 
-public sealed class IssueEditUnconfirmed(RepositoryIssue current) : Error("GitHub did not apply every issue edit")
+public sealed class IssueEditUnconfirmed(RepositoryIssue current, RepositoryProvider provider) : Error("Tracker did not apply every issue edit")
 {
     public RepositoryIssue Current { get; } = current;
+    public RepositoryProvider Provider { get; } = provider;
 }
 
 public interface IIssueEditTransaction
@@ -57,10 +59,7 @@ public sealed class ProductIssues(IReadRepositoryBase<ProductAggregate> products
     public Task<Result<RepositoryIssueOptions>> GetEditOptionsAsync(Guid productId, Guid employeeId,
         CancellationToken cancellationToken) =>
         WithConnectionAsync(productId, employeeId, (repository, token) =>
-            repository.Provider == RepositoryProvider.GitHub
-                ? tracking.GetGitHubEditOptionsAsync(repository, token, cancellationToken)
-                : Task.FromResult(Result.Fail<RepositoryIssueOptions>(new CatalogFailure(CatalogFailureKind.IssueEditingUnavailable))),
-            cancellationToken, ProductRole.Editor);
+            tracking.GetEditOptionsAsync(repository, token, cancellationToken), cancellationToken, ProductRole.Editor);
 
     public async Task<Result<RepositoryIssue>> EditAsync(Guid productId, Guid employeeId, int number,
         IssueEdits edits, CancellationToken cancellationToken)
@@ -72,39 +71,58 @@ public sealed class ProductIssues(IReadRepositoryBase<ProductAggregate> products
         }
 
         var repository = connection.Value.Repository;
-        if (repository.Provider != RepositoryProvider.GitHub)
-        {
-            return Result.Fail<RepositoryIssue>(new CatalogFailure(CatalogFailureKind.IssueEditingUnavailable));
-        }
-
         // Check the caller and load the token again after waiting for another edit.
         return await issueEdits.ExecuteAsync(repository, number, () =>
             WithConnectionAsync(productId, employeeId, (currentRepository, token) =>
-                EditGitHubAsync(currentRepository, token, number, edits, cancellationToken),
+                EditIssueAsync(currentRepository, token, number, edits, cancellationToken),
                 cancellationToken, ProductRole.Editor), cancellationToken);
     }
 
-    private async Task<Result<RepositoryIssue>> EditGitHubAsync(RepositoryValueObject repository, string token, int number,
+    private async Task<Result<RepositoryIssue>> EditIssueAsync(RepositoryValueObject repository, string token, int number,
         IssueEdits edits, CancellationToken cancellationToken)
     {
-        var changes = new IssueEdits(edits.Title?.IfChanged(string.Equals), edits.Description?.IfChanged(string.Equals),
-            edits.IsOpen?.IfChanged(EqualState), edits.Labels?.IfChanged(IssueEdits.SameSelection),
-            edits.Assignees?.IfChanged(IssueEdits.SameSelection));
-        if (changes is { Labels: not null } or { Assignees: not null })
+        bool gitlab = repository.Provider == RepositoryProvider.GitLab;
+        var labelComparer = gitlab ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+        if (edits.Labels is { } labels
+            && (labels.Original.Distinct(labelComparer).Count() != labels.Original.Count
+                || labels.Value.Distinct(labelComparer).Count() != labels.Value.Count))
         {
-            var available = await tracking.AreGitHubEditSelectionsAvailableAsync(repository, token, changes, cancellationToken);
-            if (available.IsFailed)
-            {
-                return Result.Fail<RepositoryIssue>(available.Errors);
-            }
-            if (!available.Value)
-            {
-                return Result.Fail<RepositoryIssue>(new CatalogFailure(CatalogFailureKind.TrackerIssueEditRejected));
-            }
+            return Result.Fail<RepositoryIssue>(new CatalogFailure(CatalogFailureKind.InvalidIssueEdit));
         }
 
+        if (gitlab)
+        {
+            edits = edits with
+            {
+                Title = edits.Title is { } title ? title with { Value = title.Value.Trim() } : null,
+                Description = edits.Description is { } description
+                    ? description with { Value = description.Value.Replace("\r", "", StringComparison.Ordinal).TrimEnd(' ', '\t', '\n', '\v', '\f', '\0') }
+                    : null
+            };
+        }
+
+        bool SameLabels(IReadOnlyList<string> left, IReadOnlyList<string> right) => left.ToHashSet(labelComparer).SetEquals(right);
+        var changes = new IssueEdits(edits.Title?.IfChanged(string.Equals), edits.Description?.IfChanged(string.Equals),
+            edits.IsOpen?.IfChanged(EqualState), edits.Labels?.IfChanged(SameLabels),
+            edits.Assignees?.IfChanged(IssueEdits.SameSelection));
+        if (changes is { Title: null, Description: null, IsOpen: null, Labels: null, Assignees: null })
+        {
+            return await GetIssueAsync(repository, token, number, cancellationToken);
+        }
+
+        // GitLab can execute quick actions embedded in descriptions using the shared connection.
+        bool hasQuickActions = gitlab && changes.Description is { } changedDescription
+            && Regex.IsMatch(changedDescription.Value, @"^/[A-Za-z0-9_-]+(?:\s|$)", RegexOptions.Multiline | RegexOptions.NonBacktracking);
+        var prepared = hasQuickActions
+            ? Result.Fail<PreparedIssueEdit>(new CatalogFailure(CatalogFailureKind.TrackerIssueDescriptionQuickAction, repository.Provider))
+            : await tracking.PrepareEditAsync(repository, token, number, changes, cancellationToken);
+        if (prepared.IsFailed && (!gitlab || !prepared.Errors.Any(error => error is CatalogFailure
+            { Kind: CatalogFailureKind.TrackerIssueEditRejected or CatalogFailureKind.TrackerIssueDescriptionQuickAction })))
+        {
+            return Result.Fail<RepositoryIssue>(prepared.Errors);
+        }
         var result = await GetIssueAsync(repository, token, number, cancellationToken);
-        if (result.IsFailed || changes is { Title: null, Description: null, IsOpen: null, Labels: null, Assignees: null })
+        if (result.IsFailed)
         {
             return result;
         }
@@ -114,24 +132,32 @@ public sealed class ProductIssues(IReadRepositoryBase<ProductAggregate> products
             titleChanged: changes.Title?.ConflictsWith(current.Title, string.Equals) == true,
             descriptionChanged: changes.Description?.ConflictsWith(current.Description ?? "", string.Equals) == true,
             stateChanged: changes.IsOpen?.ConflictsWith(current.IsOpen, EqualState) == true,
-            labelsChanged: changes.Labels?.ConflictsWith(current.Labels ?? [], IssueEdits.SameSelection) == true,
+            labelsChanged: changes.Labels?.ConflictsWith(current.Labels ?? [], SameLabels) == true,
             assigneesChanged: changes.Assignees?.ConflictsWith(current.Assignees ?? [], IssueEdits.SameSelection) == true);
         if (conflict.HasConflicts)
         {
             return Result.Fail<RepositoryIssue>(conflict);
         }
 
-        var saved = await tracking.EditGitHubAsync(repository, token, number, changes, cancellationToken);
-        return saved.IsSuccess && !ConfirmsEdit(changes, saved.Value)
-            ? Result.Fail<RepositoryIssue>(new IssueEditUnconfirmed(saved.Value))
+        if (prepared.IsFailed)
+        {
+            return Result.Fail<RepositoryIssue>(prepared.Errors);
+        }
+
+        var saved = await prepared.Value();
+        return saved.IsSuccess && !ConfirmsEdit(changes, saved.Value, SameLabels, repository.Provider)
+            ? Result.Fail<RepositoryIssue>(new IssueEditUnconfirmed(saved.Value, repository.Provider))
             : saved;
     }
 
-    // GitHub may silently ignore label or assignee updates when the connection lacks permission.
-    private static bool ConfirmsEdit(IssueEdits changes, RepositoryIssue updated) =>
+    private static bool ConfirmsEdit(IssueEdits changes, RepositoryIssue updated,
+        Func<IReadOnlyList<string>, IReadOnlyList<string>, bool> sameLabels, RepositoryProvider provider) =>
         (changes.IsOpen is not { } state || state.Value == updated.IsOpen)
-        && (changes.Labels is not { } labels || IssueEdits.SameSelection(labels.Value, updated.Labels ?? []))
-        && (changes.Assignees is not { } assignees || IssueEdits.SameSelection(assignees.Value, updated.Assignees ?? []));
+        && (changes.Labels is not { } labels || sameLabels(labels.Value, updated.Labels ?? []))
+        && (changes.Assignees is not { } assignees || IssueEdits.SameSelection(assignees.Value, updated.Assignees ?? []))
+        && (provider == RepositoryProvider.GitHub
+            || ((changes.Title is not { } title || title.Value == updated.Title)
+                && (changes.Description is not { } description || description.Value == (updated.Description ?? ""))));
 
     private static bool EqualState(bool left, bool right) => left == right;
 

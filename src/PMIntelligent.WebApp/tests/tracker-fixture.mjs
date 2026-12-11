@@ -15,9 +15,9 @@ const editableIssue = {
   labels: [{ name: "bug" }],
   assignees: [{ login: "alice" }],
 };
-const gitlabIssues = [
-  "/api/v4/projects/pm%2Fplatform%2Fcloud/issues",
-  "/tools/gitlab/api/v4/projects/pm%2Fplatform%2Fcompany/issues",
+const gitlabProjects = [
+  "/api/v4/projects/pm%2Fplatform%2Fcloud",
+  "/tools/gitlab/api/v4/projects/pm%2Fplatform%2Fcompany",
 ];
 const gitlabFirst = { iid: 10, title: "Спланировать релиз", state: "opened" };
 const gitlabSecond = { iid: 11, title: "Уточнить сроки", state: "opened" };
@@ -26,7 +26,14 @@ const gitlabClosed = {
   title: "Согласовать план",
   state: "closed",
   description: "План согласован.",
+  labels: ["bug"],
+  assignees: [{ id: 11, username: "alice" }],
 };
+const gitlabUsers = [
+  { id: 11, username: "alice", state: "active" },
+  { id: 22, username: "bob", state: "active" },
+];
+const gitlabEditable = new Map(gitlabProjects.map((project) => [project, { ...gitlabClosed }]));
 
 createServer(async (request, response) => {
   const { pathname, searchParams } = new URL(request.url, "http://127.0.0.1:4174");
@@ -34,10 +41,11 @@ createServer(async (request, response) => {
     response.end();
     return;
   }
-  const gitlab = gitlabIssues.find((path) => pathname === path || pathname.startsWith(`${path}/`));
+  const gitlab = gitlabProjects.find((path) => pathname.startsWith(`${path}/`));
+  const canWriteGitlab = request.headers["private-token"] === "fixture-write-token";
   const canWrite = request.headers.authorization === "Bearer fixture-write-token";
   const authorized = gitlab
-    ? request.headers["private-token"] === "fixture-read-token"
+    ? canWriteGitlab || request.headers["private-token"] === "fixture-read-token"
     : canWrite || request.headers.authorization === "Bearer fixture-read-token";
   if (!authorized) {
     response.writeHead(401).end();
@@ -45,15 +53,44 @@ createServer(async (request, response) => {
   }
   let data;
   if (gitlab) {
-    const iid = pathname.slice(gitlab.length + 1);
-    if (iid) {
-      data = iid === "12" ? gitlabClosed : undefined;
-    } else if (searchParams.get("state") === "closed") {
-      data = [gitlabClosed];
-    } else if (searchParams.get("state") === "opened") {
-      if (searchParams.get("page") === "1") {
+    const resource = pathname.slice(gitlab.length + 1);
+    const current = gitlabEditable.get(gitlab);
+    if (request.method === "PUT" && resource === "issues/12") {
+      if (!canWriteGitlab) {
+        response.writeHead(403).end();
+        return;
+      }
+      let raw = "";
+      for await (const chunk of request) raw += chunk;
+      const { title, description, state_event, labels, assignee_ids } = JSON.parse(raw);
+      if (title === "Отклонённый заголовок") {
+        response.writeHead(422).end();
+        return;
+      }
+      if (typeof title === "string") current.title = title.trim();
+      if (typeof description === "string") current.description = description.trimEnd();
+      if (state_event === "close") current.state = "closed";
+      if (state_event === "reopen") current.state = "opened";
+      if (typeof labels === "string") current.labels = labels ? labels.split(",") : [];
+      if (Array.isArray(assignee_ids)) {
+        current.assignees = assignee_ids.includes(0)
+          ? []
+          : gitlabUsers.filter(({ id }) => assignee_ids.includes(id));
+      }
+    }
+
+    if (resource === "issues/12") {
+      data = current;
+    } else if (resource === "labels") {
+      data = ["bug", "Bug"].map((name) => ({ name }));
+    } else if (resource === "users") {
+      data = gitlabUsers;
+    } else if (resource === "issues") {
+      if (searchParams.get("state") === "closed") {
+        data = current.state === "closed" ? [current] : [];
+      } else if (searchParams.get("page") === "1") {
         response.setHeader("X-Next-Page", "2");
-        data = [gitlabFirst];
+        data = current.state === "opened" ? [gitlabFirst, current] : [gitlabFirst];
       } else {
         data = [gitlabSecond];
       }
