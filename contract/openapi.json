@@ -133,8 +133,8 @@
     "/api/products/{id}": {
       "get": {
         "operationId": "getProduct",
-        "summary": "Read the product connection",
-        "description": "Returns connection metadata to a product member.",
+        "summary": "Read a product",
+        "description": "Returns connection metadata and the caller's role to a product member.",
         "parameters": [
           {
             "name": "id",
@@ -162,6 +162,275 @@
           },
           "404": {
             "description": "The server cannot find the requested resource."
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "EmployeeSession": []
+          }
+        ]
+      }
+    },
+    "/api/products/{id}/access": {
+      "get": {
+        "operationId": "listProductMemberships",
+        "summary": "List product memberships",
+        "description": "Returns employees who have access to the product. Requires the product admin role.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Product identifier.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductMembership"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          },
+          "403": {
+            "description": "Access is forbidden."
+          },
+          "404": {
+            "description": "The server cannot find the requested resource."
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "EmployeeSession": []
+          }
+        ]
+      }
+    },
+    "/api/products/{id}/access/employees": {
+      "get": {
+        "operationId": "findProductEmployees",
+        "summary": "Find employees for a product",
+        "description": "Searches employees who have signed in and do not have access to the selected product, by name, login or exact employee ID. Returns at most 20 matches. Requires the product admin role.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Product identifier.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "description": "Employee name, login or identifier.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductEmployee"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          },
+          "403": {
+            "description": "Access is forbidden."
+          },
+          "404": {
+            "description": "The server cannot find the requested resource."
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "EmployeeSession": []
+          }
+        ]
+      }
+    },
+    "/api/products/{id}/access/{employeeId}": {
+      "put": {
+        "operationId": "setProductRole",
+        "summary": "Grant or change an employee's product role",
+        "description": "Sets the role in the selected product. Requires the product admin role and preserves its last admin.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Product identifier.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "description": "Employee identifier.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "There is no content to send for this request, but the headers may be useful."
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          },
+          "403": {
+            "description": "Access is forbidden."
+          },
+          "404": {
+            "description": "The server cannot find the requested resource."
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductAccessError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProductRoleRequest"
+              }
+            }
+          },
+          "description": "Role to assign."
+        },
+        "security": [
+          {
+            "EmployeeSession": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "revokeProductAccess",
+        "summary": "Revoke an employee's product access",
+        "description": "Removes the employee's membership if present. Requires the product admin role and preserves its last admin.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Product identifier.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "description": "Employee identifier.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "There is no content to send for this request, but the headers may be useful."
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          },
+          "403": {
+            "description": "Access is forbidden."
+          },
+          "404": {
+            "description": "The server cannot find the requested resource."
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductAccessError"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -542,11 +811,36 @@
         },
         "description": "An issue from the connected repository."
       },
+      "ProductAccessError": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductAccessErrorCode"
+              }
+            ],
+            "description": "Reason the access change was refused."
+          }
+        },
+        "description": "An error caused by a product membership change."
+      },
+      "ProductAccessErrorCode": {
+        "type": "string",
+        "enum": [
+          "lastProductAdmin"
+        ],
+        "description": "Stable error identifiers for access changes."
+      },
       "ProductConnection": {
         "type": "object",
         "required": [
           "id",
-          "name"
+          "name",
+          "role"
         ],
         "properties": {
           "id": {
@@ -557,12 +851,41 @@
             "type": "string",
             "description": "Product name."
           },
+          "role": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductRole"
+              }
+            ],
+            "description": "The signed-in employee's role in this product."
+          },
           "repositoryUrl": {
             "type": "string",
             "description": "Repository address. Omitted for a product without a connection."
           }
         },
         "description": "A product and its configured GitHub.com connection, if present."
+      },
+      "ProductEmployee": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Internal employee identifier."
+          },
+          "username": {
+            "type": "string",
+            "description": "Employee login, when provided by the identity provider."
+          },
+          "name": {
+            "type": "string",
+            "description": "Employee name, when provided by the identity provider."
+          }
+        },
+        "description": "An employee who has signed in to PM Intelligent."
       },
       "ProductError": {
         "type": "object",
@@ -598,6 +921,58 @@
           "githubUnavailable"
         ],
         "description": "Stable error identifiers for the product API."
+      },
+      "ProductMembership": {
+        "type": "object",
+        "required": [
+          "employee",
+          "role"
+        ],
+        "properties": {
+          "employee": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductEmployee"
+              }
+            ],
+            "description": "Employee who has access to the product."
+          },
+          "role": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductRole"
+              }
+            ],
+            "description": "Role of the employee in this product."
+          }
+        },
+        "description": "An employee and their role in the product."
+      },
+      "ProductRole": {
+        "type": "string",
+        "enum": [
+          "reader",
+          "editor",
+          "admin"
+        ],
+        "description": "Product roles, in order of increasing permissions. Readers can view issues, editors can also edit them, and admins can also manage access and the connection."
+      },
+      "SetProductRoleRequest": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductRole"
+              }
+            ],
+            "description": "The new role in this product."
+          }
+        },
+        "description": "Role to assign to an employee in the product."
       }
     },
     "securitySchemes": {

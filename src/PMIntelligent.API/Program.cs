@@ -30,6 +30,7 @@ if (builder.Configuration["Catalog:KeyRingPath"] is { Length: > 0 } keyRingPath)
 builder.Services.AddSingleton<IConnectionTokens, ConnectionTokens>();
 builder.Services.AddScoped<ConnectProduct>();
 builder.Services.AddScoped<ReadProductIssues>();
+builder.Services.AddScoped<ManageProductAccess>();
 builder.Services.AddScoped<ResolveEmployeeIdentity>();
 builder.Services.AddHttpClient<IGitHubIssues, GitHubIssues>("GitHubIssues", client =>
 {
@@ -87,7 +88,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         {
             var subject = context.Principal!.FindFirst("sub") ?? throw new InvalidOperationException("Missing OIDC subject");
             var identity = context.HttpContext.RequestServices.GetRequiredService<ResolveEmployeeIdentity>();
-            var id = await identity.ExecuteAsync(subject.Issuer, subject.Value, context.HttpContext.RequestAborted);
+            var id = await identity.ExecuteAsync(subject.Issuer, subject.Value,
+                context.Principal.FindFirstValue("preferred_username"), context.Principal.FindFirstValue("name"),
+                context.HttpContext.RequestAborted);
             context.Principal = new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim(ClaimTypes.NameIdentifier, id.ToString())], CookieAuthenticationDefaults.AuthenticationScheme));
         };

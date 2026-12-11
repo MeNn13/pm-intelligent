@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { AddProductPage } from "../pages/add-product";
 import { CatalogPage } from "../pages/catalog";
 import { ProductPage, type ProductView } from "../pages/product";
-import type { CatalogProduct } from "../shared/api";
+import { listProducts, type CatalogProduct } from "../shared/api";
 
 function parseProductView(segments: string[], query: string | undefined): ProductView | undefined {
   const [view, issueId, extra] = segments;
   if (extra !== undefined) return;
   if (view === "connection" && issueId === undefined) return { type: "connection" };
+  if (view === "access" && issueId === undefined) return { type: "access" };
   if (view !== "issues" && view !== undefined) return;
   if (issueId !== undefined) {
     const number = Number(issueId);
@@ -44,9 +45,30 @@ export default function Workspace({ products: initialProducts }: { products: Cat
   }, [path]);
 
   const [root, productId, ...segments] = path.split("/");
-  const product =
-    root === "#products" ? products.find((entry) => entry.id === productId) : undefined;
-  const view = product ? parseProductView(segments, query) : undefined;
+  useEffect(() => {
+    if (productId) return;
+    let active: AbortController | undefined;
+    function refresh() {
+      active?.abort();
+      const request = new AbortController();
+      active = request;
+      listProducts({ signal: request.signal })
+        .then((response) => {
+          if (!request.signal.aborted && response.status === 200) setProducts(response.data);
+        })
+        .catch(() => {
+          // Keep the current catalog if a refresh fails.
+        });
+    }
+
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      active?.abort();
+    };
+  }, [path, productId]);
+  const view = root === "#products" && productId ? parseProductView(segments, query) : undefined;
   return (
     <>
       <nav aria-label="Главное меню">
@@ -71,8 +93,8 @@ export default function Workspace({ products: initialProducts }: { products: Cat
               }
             }}
           />
-        ) : product && view ? (
-          <ProductPage key={product.id} product={product} view={view} />
+        ) : productId && view ? (
+          <ProductPage key={path} id={productId} view={view} />
         ) : productId ? (
           <section>
             <h2 tabIndex={-1}>Продукт недоступен</h2>

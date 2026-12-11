@@ -39,6 +39,11 @@ test("employee signs in through Keycloak, connects GitHub and opens an issue", a
   expect(await (await page.request.get("/api/products")).json()).toEqual([]);
   await token.fill("fixture-read-token");
   await token.press("Enter");
+  await page.getByRole("link", { name: "Доступ" }).press("Enter");
+  await expect(
+    page.getByRole("combobox", { name: `Роль Test Employee (${username})` }),
+  ).toHaveValue("admin");
+  await page.getByRole("link", { name: "Задачи", exact: true }).press("Enter");
   await page.getByRole("link", { name: "#7 Подключить GitHub и прочитать issue" }).press("Enter");
   await expect(page.getByText("Сотрудник открывает существующую задачу.")).toBeVisible();
   await page.reload();

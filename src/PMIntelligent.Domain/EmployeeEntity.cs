@@ -14,4 +14,12 @@ public sealed class EmployeeEntity
     public Guid Id { get; private set; }
     public string Issuer { get; }
     public string Subject { get; }
+    public string? Username { get; private set; }
+    public string? Name { get; private set; }
+
+    public void UpdateProfile(string? username, string? name)
+    {
+        Username = username ?? Username;
+        Name = name ?? Name;
+    }
 }

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using PMIntelligent.Infrastructure.Data.Migrations;
+using PMIntelligent.Application;
 
 namespace PMIntelligent.Infrastructure.Data;
 
@@ -15,6 +16,7 @@ public static class CatalogPersistence
         _ = services.AddDbContext<CatalogDbContext>(options => options.UseNpgsql(connectionString()));
         _ = services.AddScoped(typeof(IRepositoryBase<>), typeof(EfRepository<>));
         _ = services.AddScoped(typeof(IReadRepositoryBase<>), typeof(EfRepository<>));
+        _ = services.AddScoped<IProductAccessTransaction, ProductAccessTransaction>();
     }
 
     public static async Task MigrateCatalogAsync(this IServiceProvider services, CancellationToken cancellationToken = default)

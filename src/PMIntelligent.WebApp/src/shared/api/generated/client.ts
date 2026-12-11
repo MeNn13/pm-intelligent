@@ -89,6 +89,35 @@ export interface IssuePage {
 }
 
 /**
+ * Stable error identifiers for access changes.
+ */
+export type ProductAccessErrorCode =
+  (typeof ProductAccessErrorCode)[keyof typeof ProductAccessErrorCode];
+
+export const ProductAccessErrorCode = {
+  lastProductAdmin: "lastProductAdmin",
+} as const;
+
+/**
+ * An error caused by a product membership change.
+ */
+export interface ProductAccessError {
+  /** Reason the access change was refused. */
+  code: ProductAccessErrorCode;
+}
+
+/**
+ * Product roles, in order of increasing permissions. Readers can view issues, editors can also edit them, and admins can also manage access and the connection.
+ */
+export type ProductRole = (typeof ProductRole)[keyof typeof ProductRole];
+
+export const ProductRole = {
+  reader: "reader",
+  editor: "editor",
+  admin: "admin",
+} as const;
+
+/**
  * A product and its configured GitHub.com connection, if present.
  */
 export interface ProductConnection {
@@ -96,8 +125,22 @@ export interface ProductConnection {
   id: string;
   /** Product name. */
   name: string;
+  /** The signed-in employee's role in this product. */
+  role: ProductRole;
   /** Repository address. Omitted for a product without a connection. */
   repositoryUrl?: string;
+}
+
+/**
+ * An employee who has signed in to PM Intelligent.
+ */
+export interface ProductEmployee {
+  /** Internal employee identifier. */
+  id: string;
+  /** Employee login, when provided by the identity provider. */
+  username?: string;
+  /** Employee name, when provided by the identity provider. */
+  name?: string;
 }
 
 /**
@@ -127,6 +170,33 @@ export interface ProductError {
   /** Application error code. */
   code: ProductErrorCode;
 }
+
+/**
+ * An employee and their role in the product.
+ */
+export interface ProductMembership {
+  /** Employee who has access to the product. */
+  employee: ProductEmployee;
+  /** Role of the employee in this product. */
+  role: ProductRole;
+}
+
+/**
+ * Role to assign to an employee in the product.
+ */
+export interface SetProductRoleRequest {
+  /** The new role in this product. */
+  role: ProductRole;
+}
+
+export type FindProductEmployeesParams = {
+  /**
+   * Employee name, login or identifier.
+   * @minLength 1
+   * @maxLength 120
+   */
+  q: string;
+};
 
 export type ListIssuesParams = {
   /** The requested issue state. Defaults to open. */
@@ -172,6 +242,16 @@ const getHeaders = (
     Record<string, unknown>
   >;
 };
+
+const jsonRequestOptions = <Method extends string>(
+  method: Method,
+  body: unknown,
+  headers: globalThis.Parameters<typeof getHeaders>[number],
+) => ({
+  method,
+  headers: getHeaders({ "Content-Type": "application/json" }, headers),
+  body: JSON.stringify(body),
+});
 
 export type listProductsResponse200 = {
   data: CatalogProduct[];
@@ -271,9 +351,7 @@ export const createProduct = async (
 ): Promise<createProductResponse> => {
   const res = await fetch(getCreateProductUrl(), {
     ...options,
-    method: "POST",
-    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
-    body: JSON.stringify(createProductRequest),
+    ...jsonRequestOptions("POST", createProductRequest, options?.headers),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
@@ -311,8 +389,8 @@ export const getGetProductUrl = (id: string) => {
 };
 
 /**
- * Returns connection metadata to a product member.
- * @summary Read the product connection
+ * Returns connection metadata and the caller's role to a product member.
+ * @summary Read a product
  */
 export const getProduct = async (
   id: string,
@@ -327,6 +405,282 @@ export const getProduct = async (
 
   const data: getProductResponse["data"] = body ? JSON.parse(body) : {};
   return { data, status: res.status, headers: res.headers } as getProductResponse;
+};
+
+export type listProductMembershipsResponse200 = {
+  data: ProductMembership[];
+  status: 200;
+};
+
+export type listProductMembershipsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type listProductMembershipsResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type listProductMembershipsResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type listProductMembershipsResponseSuccess = listProductMembershipsResponse200 & {
+  headers: Headers;
+};
+export type listProductMembershipsResponseError = (
+  | listProductMembershipsResponse401
+  | listProductMembershipsResponse403
+  | listProductMembershipsResponse404
+) & {
+  headers: Headers;
+};
+
+export type listProductMembershipsResponse =
+  | listProductMembershipsResponseSuccess
+  | listProductMembershipsResponseError;
+
+export const getListProductMembershipsUrl = (id: string) => {
+  return `/api/products/${id}/access`;
+};
+
+/**
+ * Returns employees who have access to the product. Requires the product admin role.
+ * @summary List product memberships
+ */
+export const listProductMemberships = async (
+  id: string,
+  options?: RequestInit,
+): Promise<listProductMembershipsResponse> => {
+  const res = await fetch(getListProductMembershipsUrl(id), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listProductMembershipsResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as listProductMembershipsResponse;
+};
+
+export type findProductEmployeesResponse200 = {
+  data: ProductEmployee[];
+  status: 200;
+};
+
+export type findProductEmployeesResponse400 = {
+  data: ProductError;
+  status: 400;
+};
+
+export type findProductEmployeesResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type findProductEmployeesResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type findProductEmployeesResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type findProductEmployeesResponseSuccess = findProductEmployeesResponse200 & {
+  headers: Headers;
+};
+export type findProductEmployeesResponseError = (
+  | findProductEmployeesResponse400
+  | findProductEmployeesResponse401
+  | findProductEmployeesResponse403
+  | findProductEmployeesResponse404
+) & {
+  headers: Headers;
+};
+
+export type findProductEmployeesResponse =
+  | findProductEmployeesResponseSuccess
+  | findProductEmployeesResponseError;
+
+export const getFindProductEmployeesUrl = (id: string, params: FindProductEmployeesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/products/${id}/access/employees?${stringifiedParams}`
+    : `/api/products/${id}/access/employees`;
+};
+
+/**
+ * Searches employees who have signed in and do not have access to the selected product, by name, login or exact employee ID. Returns at most 20 matches. Requires the product admin role.
+ * @summary Find employees for a product
+ */
+export const findProductEmployees = async (
+  id: string,
+  params: FindProductEmployeesParams,
+  options?: RequestInit,
+): Promise<findProductEmployeesResponse> => {
+  const res = await fetch(getFindProductEmployeesUrl(id, params), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: findProductEmployeesResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as findProductEmployeesResponse;
+};
+
+export type setProductRoleResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type setProductRoleResponse400 = {
+  data: ProductError;
+  status: 400;
+};
+
+export type setProductRoleResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type setProductRoleResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type setProductRoleResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type setProductRoleResponse409 = {
+  data: ProductAccessError;
+  status: 409;
+};
+
+export type setProductRoleResponse415 = {
+  data: ProductError;
+  status: 415;
+};
+
+export type setProductRoleResponseSuccess = setProductRoleResponse204 & {
+  headers: Headers;
+};
+export type setProductRoleResponseError = (
+  | setProductRoleResponse400
+  | setProductRoleResponse401
+  | setProductRoleResponse403
+  | setProductRoleResponse404
+  | setProductRoleResponse409
+  | setProductRoleResponse415
+) & {
+  headers: Headers;
+};
+
+export type setProductRoleResponse = setProductRoleResponseSuccess | setProductRoleResponseError;
+
+export const getSetProductRoleUrl = (id: string, employeeId: string) => {
+  return `/api/products/${id}/access/${employeeId}`;
+};
+
+/**
+ * Sets the role in the selected product. Requires the product admin role and preserves its last admin.
+ * @summary Grant or change an employee's product role
+ */
+export const setProductRole = async (
+  id: string,
+  employeeId: string,
+  setProductRoleRequest: SetProductRoleRequest,
+  options?: RequestInit,
+): Promise<setProductRoleResponse> => {
+  const res = await fetch(getSetProductRoleUrl(id, employeeId), {
+    ...options,
+    ...jsonRequestOptions("PUT", setProductRoleRequest, options?.headers),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setProductRoleResponse["data"] = body ? JSON.parse(body) : undefined;
+  return { data, status: res.status, headers: res.headers } as setProductRoleResponse;
+};
+
+export type revokeProductAccessResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type revokeProductAccessResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type revokeProductAccessResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type revokeProductAccessResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type revokeProductAccessResponse409 = {
+  data: ProductAccessError;
+  status: 409;
+};
+
+export type revokeProductAccessResponseSuccess = revokeProductAccessResponse204 & {
+  headers: Headers;
+};
+export type revokeProductAccessResponseError = (
+  | revokeProductAccessResponse401
+  | revokeProductAccessResponse403
+  | revokeProductAccessResponse404
+  | revokeProductAccessResponse409
+) & {
+  headers: Headers;
+};
+
+export type revokeProductAccessResponse =
+  | revokeProductAccessResponseSuccess
+  | revokeProductAccessResponseError;
+
+export const getRevokeProductAccessUrl = (id: string, employeeId: string) => {
+  return `/api/products/${id}/access/${employeeId}`;
+};
+
+/**
+ * Removes the employee's membership if present. Requires the product admin role and preserves its last admin.
+ * @summary Revoke an employee's product access
+ */
+export const revokeProductAccess = async (
+  id: string,
+  employeeId: string,
+  options?: RequestInit,
+): Promise<revokeProductAccessResponse> => {
+  const res = await fetch(getRevokeProductAccessUrl(id, employeeId), {
+    ...options,
+    method: "DELETE",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: revokeProductAccessResponse["data"] = body ? JSON.parse(body) : undefined;
+  return { data, status: res.status, headers: res.headers } as revokeProductAccessResponse;
 };
 
 export type listIssuesResponse200 = {

@@ -10,11 +10,20 @@ internal static class ProductHttp
 {
     public static Guid EmployeeId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-    public static ProductConnection MapProduct(ProductAggregate product) => new()
+    public static ProductConnection MapProduct(ProductAggregate product, Guid employeeId) => new()
     {
         Id = product.Id.ToString(),
         Name = product.Name,
-        RepositoryUrl = product.Connection?.Repository.Url
+        RepositoryUrl = product.Connection?.Repository.Url,
+        Role = MapRole(product.RoleFor(employeeId)!.Value)
+    };
+
+    public static Contracts.ProductRole MapRole(Domain.ProductRole role) => role switch
+    {
+        Domain.ProductRole.Admin => Contracts.ProductRole.Admin,
+        Domain.ProductRole.Editor => Contracts.ProductRole.Editor,
+        Domain.ProductRole.Reader => Contracts.ProductRole.Reader,
+        _ => throw new ArgumentOutOfRangeException(nameof(role))
     };
 
     public static IResult Error(IError error, int invalidConnectionStatus = 502)
@@ -25,6 +34,11 @@ internal static class ProductHttp
         return kind switch
         {
             CatalogFailureKind.NotFound => Results.NotFound(),
+            CatalogFailureKind.Forbidden => Results.StatusCode(403),
+            CatalogFailureKind.LastProductAdmin => Results.Conflict(new ProductAccessError
+            {
+                Code = ProductAccessErrorCode.LastProductAdmin
+            }),
             CatalogFailureKind.ConnectionMissing => Error(ProductErrorCode.ConnectionMissing, 409),
             CatalogFailureKind.ConnectionUnavailable => Error(ProductErrorCode.ConnectionUnavailable, 502),
             CatalogFailureKind.InvalidGitHubToken => Error(ProductErrorCode.GithubInvalidToken, invalidConnectionStatus),

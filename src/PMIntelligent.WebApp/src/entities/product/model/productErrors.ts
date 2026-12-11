@@ -1,9 +1,10 @@
-import type { ProductErrorCode } from "../../../shared/api";
+import type { ProductAccessErrorCode, ProductErrorCode } from "../../../shared/api";
 
-const messages: Record<ProductErrorCode, string> = {
+const messages: Record<ProductErrorCode | ProductAccessErrorCode, string> = {
   invalidRequest: "Не удалось обработать запрос. Проверьте введённые данные.",
   unsupportedMediaType: "Сервер ожидает данные в формате JSON.",
   invalidIssuePage: "Запрошенная страница задач недоступна.",
+  lastProductAdmin: "В продукте должен остаться хотя бы один админ.",
   invalidProductName: "Введите название продукта длиной до 120 символов.",
   invalidRepositoryUrl: "Введите HTTPS-адрес репозитория на github.com.",
   invalidToken: "Введите токен GitHub.",
@@ -16,7 +17,7 @@ const messages: Record<ProductErrorCode, string> = {
   connectionUnavailable: "Не удалось открыть сохранённое подключение.",
 };
 
-function isProductErrorCode(code: unknown): code is ProductErrorCode {
+function isProductErrorCode(code: unknown): code is ProductErrorCode | ProductAccessErrorCode {
   return typeof code === "string" && Object.hasOwn(messages, code);
 }
 
@@ -25,6 +26,7 @@ export function productErrorMessage(
   fallback: string,
 ) {
   if (response.status === 401) return "Сессия завершилась. Войдите снова.";
+  if (response.status === 403) return "У вас нет прав управлять доступом.";
   if (response.status === 404) return "Запрошенная страница недоступна.";
   const data = response.data;
   return typeof data === "object" && data && "code" in data && isProductErrorCode(data.code)

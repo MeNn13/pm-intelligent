@@ -15,6 +15,8 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<EmployeeE
         _ = employee.Property(entry => entry.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
         _ = employee.Property(entry => entry.Issuer).HasColumnName("issuer").IsRequired();
         _ = employee.Property(entry => entry.Subject).HasColumnName("subject").IsRequired();
+        _ = employee.Property(entry => entry.Username).HasColumnName("username");
+        _ = employee.Property(entry => entry.Name).HasColumnName("name");
         _ = employee.HasAlternateKey(entry => new { entry.Issuer, entry.Subject }).HasName(IdentityConstraint);
     }
 }

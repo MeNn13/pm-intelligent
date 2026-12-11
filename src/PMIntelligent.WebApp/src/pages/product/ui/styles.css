@@ -13,6 +13,25 @@
   white-space: pre-wrap;
 }
 
+.access-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.access-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.access-list {
+  display: grid;
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+}
+
 @media (width <= 36rem) {
   .product-layout {
     --lg-sidebar-width: 100%;

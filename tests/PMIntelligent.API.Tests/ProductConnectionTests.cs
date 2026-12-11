@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -28,17 +29,7 @@ public sealed class ProductConnectionTests
         var colleague = Guid.NewGuid();
 
         using var original = new WebApplicationFactory<Program>();
-        using var application = original.WithWebHostBuilder(builder =>
-        {
-            _ = builder.UseSetting("Catalog:MigrateOnStartup", "true");
-            _ = builder.UseSetting("ConnectionStrings:catalog", postgres.GetConnectionString());
-            _ = builder.ConfigureServices(services =>
-            {
-                _ = services.AddAuthentication("TestEmployee").AddScheme<AuthenticationSchemeOptions, EmployeeAuthentication>(
-                    "TestEmployee", _ => { });
-                _ = services.AddHttpClient("GitHubIssues").ConfigurePrimaryHttpMessageHandler(() => new GitHubFixture());
-            });
-        });
+        using var application = ConfigureApplication(original, postgres);
 
         using var client = CreateClient(application, creator);
         using var outsider = CreateClient(application, colleague);
@@ -97,7 +88,7 @@ public sealed class ProductConnectionTests
         Assert.Equal(HttpStatusCode.BadRequest, badState.StatusCode);
         Assert.Contains("\"code\":\"invalidIssuePage\"", await badState.Content.ReadAsStringAsync());
 
-        // The API intentionally exposes neither the stored credential nor the membership role in this slice.
+        // The connection's credential is encrypted at rest.
         await using var stored = database.CreateCommand("""
             SELECT role, protected_token FROM product_memberships
             JOIN github_connections USING (product_id)
@@ -146,6 +137,143 @@ public sealed class ProductConnectionTests
         Assert.Equal(HttpStatusCode.BadGateway, failed.StatusCode);
         Assert.Contains("\"code\":\"githubRateLimited\"", await failed.Content.ReadAsStringAsync());
     }
+
+    [Fact]
+    public async Task AdminManagesEmployeeAccessIndependentlyInEachProduct()
+    {
+        await using var postgres = new PostgreSqlBuilder("postgres:18.3")
+            .WithLabel("io.pm-intelligent.project", "pm-intelligent").Build();
+        await postgres.StartAsync();
+        using var original = new WebApplicationFactory<Program>();
+        using var application = ConfigureApplication(original, postgres);
+        await using var scope = application.Services.CreateAsyncScope();
+        var identity = scope.ServiceProvider.GetRequiredService<ResolveEmployeeIdentity>();
+        var adminId = await identity.ExecuteAsync("test", "admin", CancellationToken.None);
+        var employeeId = await identity.ExecuteAsync("test", "another-subject", "colleague", "Test Colleague", CancellationToken.None);
+        using var admin = CreateClient(application, adminId);
+        using var employee = CreateClient(application, employeeId);
+        string first = await CreateProductAsync(admin, "Planning");
+        string second = await CreateProductAsync(admin, "Delivery");
+        string third = await CreateProductAsync(admin, "Private");
+
+        using var directory = await admin.GetAsync($"/api/products/{first}/access/employees?q=COLLEAGUE");
+        Assert.Equal(HttpStatusCode.OK, directory.StatusCode);
+        var colleague = Assert.Single((await directory.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
+        Assert.Equal(employeeId, colleague.GetProperty("id").GetGuid());
+        Assert.Equal("colleague", colleague.GetProperty("username").GetString());
+        Assert.Equal("Test Colleague", colleague.GetProperty("name").GetString());
+
+        using var invalidSearch = await admin.GetAsync($"/api/products/{first}/access/employees?q=%20");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidSearch.StatusCode);
+        using var invalidRole = await admin.PutAsJsonAsync($"/api/products/{first}/access/{employeeId}", new { role = 99 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidRole.StatusCode);
+
+        using var editor = await SetRoleAsync(admin, first, employeeId, "editor");
+        using var reader = await SetRoleAsync(admin, second, employeeId, "reader");
+        Assert.Equal(HttpStatusCode.NoContent, editor.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, reader.StatusCode);
+        var existingEmployee = await admin.GetFromJsonAsync<ProductEmployee[]>($"/api/products/{first}/access/employees?q=colleague");
+        Assert.Empty(existingEmployee!);
+        Assert.Equal("editor", (await employee.GetFromJsonAsync<JsonElement>($"/api/products/{first}")).GetProperty("role").GetString());
+        Assert.Equal("reader", (await employee.GetFromJsonAsync<JsonElement>($"/api/products/{second}")).GetProperty("role").GetString());
+
+        foreach (string product in new[] { first, second })
+        {
+            using var issues = await employee.GetAsync($"/api/products/{product}/issues");
+            Assert.Equal(HttpStatusCode.OK, issues.StatusCode);
+            using var members = await employee.GetAsync($"/api/products/{product}/access");
+            using var search = await employee.GetAsync($"/api/products/{product}/access/employees?q=admin");
+            using var escalation = await SetRoleAsync(employee, product, employeeId, "admin");
+            using var forbiddenRevoke = await employee.DeleteAsync($"/api/products/{product}/access/{adminId}");
+            Assert.All(new[] { members, search, escalation, forbiddenRevoke },
+                response => Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode));
+        }
+
+        using var unknown = await SetRoleAsync(admin, first, Guid.NewGuid(), "reader");
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        using var downgrade = await SetRoleAsync(admin, first, employeeId, "reader");
+        Assert.Equal(HttpStatusCode.NoContent, downgrade.StatusCode);
+        var updated = (await admin.GetFromJsonAsync<JsonElement>($"/api/products/{first}/access")).EnumerateArray()
+            .Single(member => member.GetProperty("employee").GetProperty("id").GetGuid() == employeeId);
+        Assert.Equal("reader", updated.GetProperty("role").GetString());
+
+        using var revoked = await admin.DeleteAsync($"/api/products/{first}/access/{employeeId}");
+        Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+        Assert.Equal(second, Assert.Single((await employee.GetFromJsonAsync<CatalogProduct[]>("/api/products"))!).Id);
+        foreach (string product in new[] { first, third })
+        {
+            foreach (string suffix in new[] { "", "/issues", "/issues/8", "/access", "/access/employees?q=admin" })
+            {
+                using var denied = await employee.GetAsync($"/api/products/{product}{suffix}");
+                Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentDemotionAndRevocationLeaveAnAdmin()
+    {
+        await using var postgres = new PostgreSqlBuilder("postgres:18.3")
+            .WithLabel("io.pm-intelligent.project", "pm-intelligent").Build();
+        await postgres.StartAsync();
+        using var original = new WebApplicationFactory<Program>();
+        using var application = ConfigureApplication(original, postgres);
+        await using var scope = application.Services.CreateAsyncScope();
+        var identity = scope.ServiceProvider.GetRequiredService<ResolveEmployeeIdentity>();
+        var firstId = await identity.ExecuteAsync("test", "first", CancellationToken.None);
+        var secondId = await identity.ExecuteAsync("test", "second", CancellationToken.None);
+        using var first = CreateClient(application, firstId);
+        using var second = CreateClient(application, secondId);
+        string product = await CreateProductAsync(first, "Planning");
+        string url = $"/api/products/{product}/access";
+
+        using var lastDemotion = await SetRoleAsync(first, product, firstId, "editor");
+        using var lastRevocation = await first.DeleteAsync($"{url}/{firstId}");
+        Assert.Equal(HttpStatusCode.Conflict, lastDemotion.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, lastRevocation.StatusCode);
+        using var grant = await SetRoleAsync(first, product, secondId, "admin");
+        Assert.Equal(HttpStatusCode.NoContent, grant.StatusCode);
+
+        var requests = await Task.WhenAll(SetRoleAsync(first, product, firstId, "editor"),
+            second.DeleteAsync($"{url}/{secondId}"));
+        using var demotion = requests[0];
+        using var revocation = requests[1];
+        var conflict = Assert.Single(requests, response => response.StatusCode == HttpStatusCode.Conflict);
+        Assert.Contains("\"code\":\"lastProductAdmin\"", await conflict.Content.ReadAsStringAsync());
+        _ = Assert.Single(requests, response => response.StatusCode == HttpStatusCode.NoContent);
+
+        var remaining = conflict == demotion ? first : second;
+        var members = await remaining.GetFromJsonAsync<JsonElement>(url);
+        _ = Assert.Single(members.EnumerateArray(), member => member.GetProperty("role").GetString() == "admin");
+    }
+
+    private static Task<HttpResponseMessage> SetRoleAsync(HttpClient client, string productId, Guid employeeId, string role) =>
+        client.PutAsJsonAsync($"/api/products/{productId}/access/{employeeId}", new { role });
+
+    private static async Task<string> CreateProductAsync(HttpClient client, string name)
+    {
+        using var created = await client.PostAsJsonAsync("/api/products", new
+        {
+            name,
+            repositoryUrl = "https://github.com/acme/planning",
+            token = "valid-fixture-token"
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        return (await created.Content.ReadFromJsonAsync<ProductConnection>())!.Id;
+    }
+
+    private static WebApplicationFactory<Program> ConfigureApplication(WebApplicationFactory<Program> original,
+        PostgreSqlContainer postgres) => original.WithWebHostBuilder(builder =>
+    {
+        _ = builder.UseSetting("Catalog:MigrateOnStartup", "true");
+        _ = builder.UseSetting("ConnectionStrings:catalog", postgres.GetConnectionString());
+        _ = builder.ConfigureServices(services =>
+        {
+            _ = services.AddAuthentication("TestEmployee").AddScheme<AuthenticationSchemeOptions, EmployeeAuthentication>(
+                "TestEmployee", _ => { });
+            _ = services.AddHttpClient("GitHubIssues").ConfigurePrimaryHttpMessageHandler(() => new GitHubFixture());
+        });
+    });
 
     private static HttpClient CreateClient(WebApplicationFactory<Program> application, Guid employeeId)
     {

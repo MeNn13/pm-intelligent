@@ -15,6 +15,40 @@ public sealed class ProductAggregate
     public IReadOnlyCollection<ProductMembershipEntity> Memberships => _memberships.AsReadOnly();
     public GitHubConnectionValueObject? Connection { get; private set; }
 
+    public ProductRole? RoleFor(Guid employeeId) => FindMembership(employeeId)?.Role;
+
+    public bool Allows(Guid employeeId, ProductRole minimumRole) => RoleFor(employeeId) >= minimumRole;
+
+    public bool TryChangeMembership(Guid employeeId, ProductRole? role)
+    {
+        var membership = FindMembership(employeeId);
+        if (membership?.Role == ProductRole.Admin && role != ProductRole.Admin
+            && !_memberships.Any(other => other != membership && other.Role == ProductRole.Admin))
+        {
+            return false;
+        }
+
+        if (role is null)
+        {
+            if (membership is not null)
+            {
+                _ = _memberships.Remove(membership);
+            }
+        }
+        else if (membership is null)
+        {
+            _memberships.Add(new ProductMembershipEntity(employeeId, role.Value));
+        }
+        else
+        {
+            membership.SetRole(role.Value);
+        }
+        return true;
+    }
+
+    private ProductMembershipEntity? FindMembership(Guid employeeId) =>
+        _memberships.Find(member => member.EmployeeId == employeeId);
+
     public static string? NormalizeName(string? name)
     {
         string? normalized = name?.Trim();
@@ -47,7 +81,9 @@ public sealed class ProductMembershipEntity
     }
 
     public Guid EmployeeId { get; }
-    public ProductRole Role { get; }
+    public ProductRole Role { get; private set; }
+
+    internal void SetRole(ProductRole role) => Role = role;
 }
 
 public enum ProductRole

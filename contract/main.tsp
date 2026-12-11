@@ -66,6 +66,8 @@ model ProductConnection {
   id: string;
   @doc("Product name.")
   name: string;
+  @doc("The signed-in employee's role in this product.")
+  role: ProductRole;
   @doc("Repository address. Omitted for a product without a connection.")
   repositoryUrl?: string;
 }
@@ -139,12 +141,102 @@ op createProduct(@doc("Product and GitHub connection to create.") @body input: C
   | { @statusCode statusCode: 502; @body error: ProductError; };
 
 @tag("Catalog")
-@summary("Read the product connection")
-@doc("Returns connection metadata to a product member.")
+@summary("Read a product")
+@doc("Returns connection metadata and the caller's role to a product member.")
 @useAuth(EmployeeSession)
 @route("/api/products/{id}")
 @get
 op getProduct(@doc("Product identifier.") @path id: string): ProductConnection | UnauthorizedResponse | NotFoundResponse;
+
+@doc("Product roles, in order of increasing permissions. Readers can view issues, editors can also edit them, and admins can also manage access and the connection.")
+enum ProductRole {
+  reader,
+  editor,
+  admin,
+}
+
+@doc("An employee who has signed in to PM Intelligent.")
+model ProductEmployee {
+  @doc("Internal employee identifier.")
+  id: string;
+  @doc("Employee login, when provided by the identity provider.")
+  username?: string;
+  @doc("Employee name, when provided by the identity provider.")
+  name?: string;
+}
+
+@doc("An employee and their role in the product.")
+model ProductMembership {
+  @doc("Employee who has access to the product.")
+  employee: ProductEmployee;
+  @doc("Role of the employee in this product.")
+  role: ProductRole;
+}
+
+@doc("Role to assign to an employee in the product.")
+model SetProductRoleRequest {
+  @doc("The new role in this product.")
+  role: ProductRole;
+}
+
+@doc("An error caused by a product membership change.")
+model ProductAccessError {
+  @doc("Reason the access change was refused.")
+  code: ProductAccessErrorCode;
+}
+
+@doc("Stable error identifiers for access changes.")
+enum ProductAccessErrorCode {
+  lastProductAdmin,
+}
+
+@tag("Catalog")
+@summary("List product memberships")
+@doc("Returns employees who have access to the product. Requires the product admin role.")
+@useAuth(EmployeeSession)
+@route("/api/products/{id}/access")
+@get
+op listProductMemberships(@doc("Product identifier.") @path id: string):
+  ProductMembership[] | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse;
+
+@tag("Catalog")
+@summary("Find employees for a product")
+@doc("Searches employees who have signed in and do not have access to the selected product, by name, login or exact employee ID. Returns at most 20 matches. Requires the product admin role.")
+@useAuth(EmployeeSession)
+@route("/api/products/{id}/access/employees")
+@get
+op findProductEmployees(
+  @doc("Product identifier.") @path id: string,
+  @doc("Employee name, login or identifier.") @query @minLength(1) @maxLength(120) q: string,
+): ProductEmployee[] | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  | { @statusCode statusCode: 400; @body error: ProductError; };
+
+@tag("Catalog")
+@summary("Grant or change an employee's product role")
+@doc("Sets the role in the selected product. Requires the product admin role and preserves its last admin.")
+@useAuth(EmployeeSession)
+@route("/api/products/{id}/access/{employeeId}")
+@put
+op setProductRole(
+  @doc("Product identifier.") @path id: string,
+  @doc("Employee identifier.") @path employeeId: string,
+  @doc("Role to assign.") @body input: SetProductRoleRequest,
+): NoContentResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  | { @statusCode statusCode: 400; @body error: ProductError; }
+  | { @statusCode statusCode: 409; @body error: ProductAccessError; }
+  | { @statusCode statusCode: 415; @body error: ProductError; };
+
+@tag("Catalog")
+@summary("Revoke an employee's product access")
+@doc("Removes the employee's membership if present. Requires the product admin role and preserves its last admin.")
+@useAuth(EmployeeSession)
+@route("/api/products/{id}/access/{employeeId}")
+@delete
+op revokeProductAccess(
+  @doc("Product identifier.") @path id: string,
+  @doc("Employee identifier.") @path employeeId: string,
+): NoContentResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  | { @statusCode statusCode: 409; @body error: ProductAccessError; };
 
 @tag("Catalog")
 @summary("List repository issues")

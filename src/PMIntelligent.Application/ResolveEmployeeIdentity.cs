@@ -6,22 +6,30 @@ namespace PMIntelligent.Application;
 public sealed class ResolveEmployeeIdentity(IRepositoryBase<EmployeeEntity> employees)
 {
     public async Task<Guid> ExecuteAsync(string issuer, string subject, CancellationToken cancellationToken)
+        => await ExecuteAsync(issuer, subject, null, null, cancellationToken);
+
+    public async Task<Guid> ExecuteAsync(string issuer, string subject, string? username, string? name,
+        CancellationToken cancellationToken)
     {
         var specification = new EmployeeByIdentity(issuer, subject);
         var existing = await employees.SingleOrDefaultAsync(specification, cancellationToken);
-        if (existing is not null)
+        if (existing is null)
         {
-            return existing.Id;
+            var employee = new EmployeeEntity(issuer, subject);
+            employee.UpdateProfile(username, name);
+            try
+            {
+                return (await employees.AddAsync(employee, cancellationToken)).Id;
+            }
+            catch (EmployeeIdentityConflictException)
+            {
+                existing = (await employees.SingleOrDefaultAsync(specification, cancellationToken))!;
+            }
         }
 
-        try
-        {
-            return (await employees.AddAsync(new EmployeeEntity(issuer, subject), cancellationToken)).Id;
-        }
-        catch (EmployeeIdentityConflictException)
-        {
-            return (await employees.SingleOrDefaultAsync(specification, cancellationToken))!.Id;
-        }
+        existing.UpdateProfile(username, name);
+        _ = await employees.SaveChangesAsync(cancellationToken);
+        return existing.Id;
     }
 }
 
