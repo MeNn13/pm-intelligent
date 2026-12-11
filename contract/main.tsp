@@ -269,6 +269,63 @@ op getIssue(
   | { @statusCode statusCode: 409; @body error: ProductError; }
   | { @statusCode statusCode: 502; @body error: ProductError; };
 
+@doc("The original and requested values of an edited issue field.")
+model IssueTextChange {
+  @doc("Value originally read from GitHub. An absent description is represented as an empty string.")
+  original: string;
+  @doc("Draft value. An empty description clears it.")
+  value: string;
+}
+
+@doc("Edits to a GitHub issue. Omit fields that the employee did not edit.")
+model EditIssueRequest {
+  @doc("A title change. The new title must contain non-whitespace text.")
+  title?: IssueTextChange;
+  @doc("A description change.")
+  description?: IssueTextChange;
+}
+
+@doc("GitHub changed at least one of the edited fields since it was read.")
+model IssueEditConflict {
+  @doc("Stable conflict identifier.")
+  code: "issueEditConflict";
+  @doc("Fresh issue from GitHub.")
+  current: IssueDetail;
+  @doc("Whether the edited title no longer matches its original value.")
+  titleChanged: boolean;
+  @doc("Whether the edited description no longer matches its original value.")
+  descriptionChanged: boolean;
+}
+
+@doc("Stable rejection codes for editing issue text.")
+enum IssueEditErrorCode {
+  issueEditingUnavailable,
+  githubIssueEditRejected,
+}
+
+@doc("An issue edit that the connection or GitHub could not accept.")
+model IssueEditError {
+  @doc("Reason the edit was rejected.")
+  code: IssueEditErrorCode;
+}
+
+@tag("Catalog")
+@summary("Edit a GitHub issue")
+@doc("Requires the product editor role. Checks the original values of edited fields against GitHub before writing. A conflict leaves all fields unwritten. Returns the issue confirmed by GitHub.")
+@useAuth(EmployeeSession)
+@route("/api/products/{id}/issues/{number}")
+@patch
+op editIssue(
+  @doc("Product identifier.") @path id: string,
+  @doc("Issue number within the repository.") @path @minValue(1) number: int32,
+  @doc("The original and requested values of edited fields.") @body input: EditIssueRequest,
+): IssueDetail | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  | { @statusCode statusCode: 400; @body error: ProductError; }
+  | { @statusCode statusCode: 409; @body error: IssueEditConflict | ProductError; }
+  | { @statusCode statusCode: 415; @body error: ProductError; }
+  | { @statusCode statusCode: 422; @body error: IssueEditError; }
+  | { @statusCode statusCode: 502; @body error: ProductError; };
+
 @tag("Catalog")
 @summary("Start employee sign-in")
 @doc("Redirects the browser to the corporate OpenID Connect provider.")

@@ -18,6 +18,100 @@ namespace PMIntelligent.API.Tests;
 
 public sealed class ProductConnectionTests
 {
+    [Fact]
+    public async Task GitHubEditsRequireWriteAccessAndPreserveConcurrentChanges()
+    {
+        await using var postgres = new PostgreSqlBuilder("postgres:18.3")
+            .WithLabel("io.pm-intelligent.project", "pm-intelligent").Build();
+        await postgres.StartAsync();
+        using var original = new WebApplicationFactory<Program>();
+        var github = new GitHubFixture();
+        using var application = ConfigureApplication(original, postgres, github);
+        await using var scope = application.Services.CreateAsyncScope();
+        var identity = scope.ServiceProvider.GetRequiredService<ResolveEmployeeIdentity>();
+        var adminId = await identity.ExecuteAsync("test", "admin", CancellationToken.None);
+        var editorId = await identity.ExecuteAsync("test", "editor", CancellationToken.None);
+        using var admin = CreateClient(application, adminId);
+        using var editor = CreateClient(application, editorId);
+        string product = await CreateProductAsync(admin, "Planning");
+        string url = $"/api/products/{product}/issues/8";
+        var change = new { title = new { original = "Release", value = "Release planning" } };
+
+        using var hidden = await editor.PatchAsJsonAsync(url, change);
+        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        using var readerRole = await SetRoleAsync(admin, product, editorId, "reader");
+        Assert.Equal(HttpStatusCode.NoContent, readerRole.StatusCode);
+        using var forbidden = await editor.PatchAsJsonAsync(url, change);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.Equal("Release", (await editor.GetFromJsonAsync<IssueDetail>(url))!.Title);
+
+        using var editorRole = await SetRoleAsync(admin, product, editorId, "editor");
+        Assert.Equal(HttpStatusCode.NoContent, editorRole.StatusCode);
+        github.Description = "Updated directly in GitHub";
+        using var saved = await editor.PatchAsJsonAsync(url, change);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var confirmed = (await saved.Content.ReadFromJsonAsync<IssueDetail>())!;
+        Assert.Equal("Release planning", confirmed.Title);
+        Assert.Equal("Updated directly in GitHub", confirmed.Description);
+
+        using var conflict = await editor.PatchAsJsonAsync(url, new
+        {
+            title = new { original = "Release", value = "My draft" },
+            description = new { original = "Updated directly in GitHub", value = "Unsent draft" }
+        });
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        var conflictBody = await conflict.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("issueEditConflict", conflictBody.GetProperty("code").GetString());
+        Assert.True(conflictBody.GetProperty("titleChanged").GetBoolean());
+        Assert.False(conflictBody.GetProperty("descriptionChanged").GetBoolean());
+        Assert.Equal("Release planning", conflictBody.GetProperty("current").GetProperty("title").GetString());
+        Assert.Equal("Updated directly in GitHub", (await editor.GetFromJsonAsync<IssueDetail>(url))!.Description);
+
+        var resolved = new
+        {
+            title = new { original = "Release planning", value = "My draft" },
+            description = new { original = "Updated directly in GitHub", value = "" }
+        };
+        github.WriteFailure = HttpStatusCode.Forbidden;
+        using var rejected = await editor.PatchAsJsonAsync(url, resolved);
+        Assert.Equal(HttpStatusCode.BadGateway, rejected.StatusCode);
+        Assert.Equal("Release planning", (await editor.GetFromJsonAsync<IssueDetail>(url))!.Title);
+
+        using var unchanged = await editor.PatchAsJsonAsync(url, new { title = new { original = "Release", value = "Release" } });
+        Assert.Equal(HttpStatusCode.OK, unchanged.StatusCode);
+
+        github.WriteFailure = HttpStatusCode.UnprocessableEntity;
+        using var invalidAtTracker = await editor.PatchAsJsonAsync(url, resolved);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalidAtTracker.StatusCode);
+        Assert.Equal(IssueEditErrorCode.GithubIssueEditRejected, (await invalidAtTracker.Content.ReadFromJsonAsync<IssueEditError>())!.Code);
+
+        github.WriteFailure = null;
+        using var retried = await editor.PatchAsJsonAsync(url, resolved);
+        Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
+        var actual = (await editor.GetFromJsonAsync<IssueDetail>(url))!;
+        Assert.Equal("My draft", actual.Title);
+        Assert.True(string.IsNullOrEmpty(actual.Description));
+        using var invalid = await editor.PatchAsJsonAsync(url, new { title = new { original = "My draft", value = " " } });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var pullRequest = await editor.PatchAsJsonAsync($"/api/products/{product}/issues/9", change);
+        Assert.Equal(HttpStatusCode.NotFound, pullRequest.StatusCode);
+
+        string secondProduct = await CreateProductAsync(editor, "Another product with the same repository");
+        github.WriteDelay = TimeSpan.FromMilliseconds(250);
+        var updates = await Task.WhenAll(
+            admin.PatchAsJsonAsync(url, new { description = new { original = "", value = "Admin draft" } }),
+            editor.PatchAsJsonAsync($"/api/products/{secondProduct}/issues/8",
+                new { description = new { original = "", value = "Editor draft" } }));
+        using var first = updates[0];
+        using var second = updates[1];
+        var winner = Assert.Single(updates, update => update.StatusCode == HttpStatusCode.OK);
+        var loser = Assert.Single(updates, update => update.StatusCode == HttpStatusCode.Conflict);
+        var descriptionConflict = await loser.Content.ReadFromJsonAsync<IssueEditConflict>();
+        Assert.True(descriptionConflict!.DescriptionChanged);
+        Assert.False(descriptionConflict.TitleChanged);
+        Assert.Equal((await winner.Content.ReadFromJsonAsync<IssueDetail>())!.Description, descriptionConflict.Current.Description);
+    }
+
     [Theory]
     [InlineData("https://gitlab.com")]
     [InlineData("https://git.company.test:8443")]
@@ -80,6 +174,10 @@ public sealed class ProductConnectionTests
         Assert.Equal(IssueState.Closed, issue.State);
         Assert.Equal("Confirm release date", issue.Description);
         Assert.Equal($"{repositoryUrl}/-/issues/8", issue.Url);
+        using var unsupported = await client.PatchAsJsonAsync($"{url}/issues/8",
+            new { title = new { original = issue.Title, value = "Another title" } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, unsupported.StatusCode);
+        Assert.Equal(IssueEditErrorCode.IssueEditingUnavailable, (await unsupported.Content.ReadFromJsonAsync<IssueEditError>())!.Code);
         using var missing = await reader.GetAsync($"{url}/issues/99");
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
@@ -329,7 +427,7 @@ public sealed class ProductConnectionTests
     }
 
     private static WebApplicationFactory<Program> ConfigureApplication(WebApplicationFactory<Program> original,
-        PostgreSqlContainer postgres) => original.WithWebHostBuilder(builder =>
+        PostgreSqlContainer postgres, GitHubFixture? github = null) => original.WithWebHostBuilder(builder =>
     {
         _ = builder.UseSetting("Catalog:MigrateOnStartup", "true");
         _ = builder.UseSetting("ConnectionStrings:catalog", postgres.GetConnectionString());
@@ -337,7 +435,7 @@ public sealed class ProductConnectionTests
         {
             _ = services.AddAuthentication("TestEmployee").AddScheme<AuthenticationSchemeOptions, EmployeeAuthentication>(
                 "TestEmployee", _ => { });
-            _ = services.AddHttpClient("GitHubIssues").ConfigurePrimaryHttpMessageHandler(() => new GitHubFixture());
+            _ = services.AddHttpClient("GitHubIssues").ConfigurePrimaryHttpMessageHandler(() => github ?? new GitHubFixture());
         });
     });
 
@@ -360,10 +458,14 @@ public sealed class ProductConnectionTests
 
     private sealed class GitHubFixture : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public string Title { get; private set; } = "Release";
+        public string Description { get; set; } = "Confirm release date";
+        public HttpStatusCode? WriteFailure { get; set; }
+        public TimeSpan WriteDelay { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             const string open = """{"number":7,"title":"Planning","state":"open"}""";
-            const string closed = """{"number":8,"title":"Release","state":"closed","body":"Confirm release date"}""";
             const string pullRequest = """{"number":9,"title":"Code change","state":"open","pull_request":{}}""";
 
             var uri = request.RequestUri!;
@@ -372,13 +474,35 @@ public sealed class ProductConnectionTests
             Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
             if (request.Headers.Authorization?.Parameter != "valid-fixture-token")
             {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized)
                 {
                     Content = new StringContent("invalid-fixture-token")
-                });
+                };
             }
 
-            var response = (uri.AbsolutePath["/repos/acme/planning/issues".Length..], uri.Query) switch
+            string path = uri.AbsolutePath["/repos/acme/planning/issues".Length..];
+            if (request.Method == HttpMethod.Patch)
+            {
+                Assert.Equal("/8", path);
+                if (WriteFailure is { } failure)
+                {
+                    return new HttpResponseMessage(failure);
+                }
+                var patch = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
+                await Task.Delay(WriteDelay, cancellationToken);
+                foreach (var field in patch.EnumerateObject())
+                {
+                    switch (field.Name)
+                    {
+                        case "title": Title = field.Value.GetString()!; break;
+                        case "body": Description = field.Value.GetString()!; break;
+                        default: Assert.Fail($"Unexpected GitHub patch field {field.Name}"); break;
+                    }
+                }
+            }
+
+            string closed = JsonSerializer.Serialize(new { number = 8, title = Title, state = "closed", body = Description });
+            var response = (path, uri.Query) switch
             {
                 ("", "?state=open&per_page=30&page=1") => Json($"[{open},{pullRequest}]"),
                 ("", "?state=open&per_page=30&page=2") => Json($"[{pullRequest}]"),
@@ -392,7 +516,7 @@ public sealed class ProductConnectionTests
             {
                 response.Headers.Add("Link", """<https://api.github.com/repositories/123/issues?page=2>; rel="next", <https://api.github.com/repositories/123/issues?page=2>; rel="last" """);
             }
-            return Task.FromResult(response);
+            return response;
         }
 
         private static HttpResponseMessage Json(string content) => new(HttpStatusCode.OK)

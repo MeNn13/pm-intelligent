@@ -1,4 +1,5 @@
 import {
+  Button,
   SegmentedControl,
   Sidebar,
   SidebarContent,
@@ -15,11 +16,13 @@ import {
   getProduct,
   listIssues,
   listProductMemberships,
+  type IssueDetail,
   type IssueState,
   type ProductConnection,
 } from "../../../shared/api";
 import { productErrorMessage } from "../../../entities/product";
 import ProductAccess from "./ProductAccess";
+import IssueEditor from "./IssueEditor";
 import "./styles.css";
 
 type IssuesView = { type: "issues"; state: IssueState; page: number };
@@ -181,7 +184,12 @@ function ProductDetails({
               )}
             </>
           ) : view.type === "issue" ? (
-            <Issue key={view.number} id={product.id} number={view.number} />
+            <Issue
+              key={view.number}
+              id={product.id}
+              number={view.number}
+              canEdit={product.role !== "reader"}
+            />
           ) : (
             <Issues id={product.id} base={base} view={view} />
           )}
@@ -262,24 +270,66 @@ function Issues({
   );
 }
 
-function Issue({ id, number }: { id: string; number: number }) {
+function Issue({ id, number, canEdit }: { id: string; number: number; canEdit: boolean }) {
   return (
     <ProductRequest
       read={(signal) => getIssue(id, number, { signal })}
       fallback="Не удалось загрузить задачу."
     >
-      {(issue) => (
-        <article>
-          <h3>
-            #{issue.number} {issue.title}
-          </h3>
-          <p>{issue.state === "open" ? "Открыта" : "Закрыта"}</p>
-          <p className="issue-description">{issue.description || "У задачи нет описания."}</p>
-          <a href={issue.url}>
-            {issue.url.startsWith("https://github.com/") ? "Открыть в GitHub" : "Открыть в GitLab"}
-          </a>
-        </article>
-      )}
+      {(issue) => <IssueDetails id={id} initialIssue={issue} canEdit={canEdit} />}
     </ProductRequest>
+  );
+}
+
+function IssueDetails({
+  id,
+  initialIssue,
+  canEdit,
+}: {
+  id: string;
+  initialIssue: IssueDetail;
+  canEdit: boolean;
+}) {
+  const [issue, setIssue] = useState(initialIssue);
+  const [editing, setEditing] = useState(false);
+  const [status, setStatus] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const github = issue.url.startsWith("https://github.com/");
+
+  function close(updated: IssueDetail, saved: boolean) {
+    setIssue(updated);
+    setEditing(false);
+    setStatus(saved ? "Изменения сохранены в GitHub." : "");
+    heading.current?.focus();
+  }
+
+  return (
+    <article>
+      <h3 ref={heading} tabIndex={-1}>
+        #{issue.number} {issue.title}
+      </h3>
+      <p>{issue.state === "open" ? "Открыта" : "Закрыта"}</p>
+      {editing ? (
+        <IssueEditor id={id} issue={issue} onClose={close} />
+      ) : (
+        <>
+          <p className="issue-description">{issue.description || "У задачи нет описания."}</p>
+          {canEdit && github && (
+            <Button
+              onClick={() => {
+                setStatus("");
+                setEditing(true);
+              }}
+            >
+              Редактировать задачу
+            </Button>
+          )}
+        </>
+      )}
+      <p>
+        <a href={issue.url}>{github ? "Открыть в GitHub" : "Открыть в GitLab"}</a>
+      </p>
+      <output>{status}</output>
+    </article>
   );
 }

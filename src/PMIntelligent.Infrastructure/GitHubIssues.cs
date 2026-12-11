@@ -13,7 +13,7 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
     public async Task<RepositoryIssuePage> ListAsync(RepositoryValueObject repository, string token, string state, int page,
         CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(repository, token,
+        using var response = await SendAsync(HttpMethod.Get, repository, token,
             $"issues?state={state}&per_page=30&page={page}", cancellationToken);
         var issues = await response.Content.ReadFromJsonAsync<GitHubIssue[]>(cancellationToken)
             ?? throw new JsonException();
@@ -25,7 +25,31 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
     public async Task<RepositoryIssue?> GetAsync(RepositoryValueObject repository, string token, int number,
         CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(repository, token, $"issues/{number}", cancellationToken);
+        using var response = await SendAsync(HttpMethod.Get, repository, token, $"issues/{number}", cancellationToken);
+        return await ReadIssueAsync(response, repository, cancellationToken);
+    }
+
+    public async Task<RepositoryIssue> EditAsync(RepositoryValueObject repository, string token, int number,
+        string? title, string? description, CancellationToken cancellationToken)
+    {
+        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (title is not null)
+        {
+            fields.Add("title", title);
+        }
+        if (description is not null)
+        {
+            fields.Add("body", description);
+        }
+
+        using var response = await SendAsync(HttpMethod.Patch, repository, token, $"issues/{number}", cancellationToken,
+            JsonContent.Create(fields));
+        return await ReadIssueAsync(response, repository, cancellationToken) ?? throw new JsonException();
+    }
+
+    private static async Task<RepositoryIssue?> ReadIssueAsync(HttpResponseMessage response, RepositoryValueObject repository,
+        CancellationToken cancellationToken)
+    {
         var issue = await response.Content.ReadFromJsonAsync<GitHubIssue>(cancellationToken)
             ?? throw new JsonException();
         return issue.IsPullRequest ? null : new RepositoryIssue(
@@ -38,10 +62,10 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
             $"{repository.Url}/issues/{issue.Number}");
     }
 
-    private async Task<HttpResponseMessage> SendAsync(RepositoryValueObject repository, string token, string path,
-        CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, RepositoryValueObject repository, string token,
+        string path, CancellationToken cancellationToken, HttpContent? content = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"repos/{repository.Path}/{path}");
+        using var request = new HttpRequestMessage(method, $"repos/{repository.Path}/{path}") { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var response = await client.SendAsync(request, cancellationToken);
         if (response.IsSuccessStatusCode)

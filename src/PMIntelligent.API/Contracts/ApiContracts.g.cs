@@ -103,6 +103,36 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
+    /// Edits to a GitHub issue. Omit fields that the employee did not edit.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class EditIssueRequest
+    {
+
+        /// <summary>
+        /// A title change. The new title must contain non-whitespace text.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("title")]
+        public IssueTextChange? Title { get; set; } = default!;
+
+        /// <summary>
+        /// A description change.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("description")]
+        public IssueTextChange? Description { get; set; } = default!;
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
     /// Result of the API process health check.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
@@ -154,6 +184,92 @@ namespace PMIntelligent.API.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("url")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         public required string Url { get; set; }
+
+    }
+
+    /// <summary>
+    /// GitHub changed at least one of the edited fields since it was read.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class IssueEditConflict
+    {
+
+        /// <summary>
+        /// Stable conflict identifier.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("code")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<IssueEditConflictCode>))]
+        public required IssueEditConflictCode Code { get; set; }
+
+        /// <summary>
+        /// Fresh issue from GitHub.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("current")]
+        [System.ComponentModel.DataAnnotations.Required]
+        public required IssueDetail Current { get; set; }
+
+        /// <summary>
+        /// Whether the edited title no longer matches its original value.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("titleChanged")]
+        public required bool TitleChanged { get; set; }
+
+        /// <summary>
+        /// Whether the edited description no longer matches its original value.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("descriptionChanged")]
+        public required bool DescriptionChanged { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// An issue edit that the connection or GitHub could not accept.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class IssueEditError
+    {
+
+        /// <summary>
+        /// Reason the edit was rejected.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("code")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<IssueEditErrorCode>))]
+        public required IssueEditErrorCode Code { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// Stable rejection codes for editing issue text.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum IssueEditErrorCode
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"issueEditingUnavailable")]
+        IssueEditingUnavailable = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"githubIssueEditRejected")]
+        GithubIssueEditRejected = 1,
 
     }
 
@@ -222,6 +338,38 @@ namespace PMIntelligent.API.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("title")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         public required string Title { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// The original and requested values of an edited issue field.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class IssueTextChange
+    {
+
+        /// <summary>
+        /// Value originally read from GitHub. An absent description is represented as an empty string.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("original")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public required string Original { get; set; }
+
+        /// <summary>
+        /// Draft value. An empty description clears it.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("value")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public required string Value { get; set; }
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
@@ -507,6 +655,30 @@ namespace PMIntelligent.API.Contracts
             get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
             set { _additionalProperties = value; }
         }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Response
+    {
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum IssueEditConflictCode
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"issueEditConflict")]
+        IssueEditConflict = 0,
 
     }
 

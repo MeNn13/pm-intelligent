@@ -10,9 +10,11 @@ public enum CatalogFailureKind
     LastProductAdmin,
     ConnectionMissing,
     ConnectionUnavailable,
+    IssueEditingUnavailable,
     InvalidTrackerToken,
     TrackerRepositoryUnavailable,
     TrackerRateLimited,
+    TrackerIssueEditRejected,
     TrackerUnavailable
 }
 
