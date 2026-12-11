@@ -60,9 +60,9 @@ export default function AddProductPage({
           onValueChange={setRepositoryUrl}
           disabled={saving}
         />
-        <label htmlFor="github-token">Токен GitHub</label>
+        <label htmlFor="connection-token">Токен подключения</label>
         <Input
-          id="github-token"
+          id="connection-token"
           type="password"
           autoComplete="off"
           required
@@ -72,7 +72,7 @@ export default function AddProductPage({
           disabled={saving}
           aria-describedby="token-permission"
         />
-        <p id="token-permission">Токену нужен доступ на чтение задач репозитория.</p>
+        <p id="token-permission">Токену GitHub или GitLab нужен доступ на чтение задач.</p>
         {error && <p role="alert">{error}</p>}
         <Button type="submit" variant="filled" loading={saving}>
           Создать продукт

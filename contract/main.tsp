@@ -50,17 +50,17 @@ model EmployeeSession is ApiKeyAuth<ApiKeyLocation.cookie, "pm.session">;
 @get
 op listProducts(): CatalogProduct[] | UnauthorizedResponse;
 
-@doc("The product name and credentials for its GitHub.com repository.")
+@doc("The product name and credentials for its GitHub or GitLab repository.")
 model CreateProductRequest {
   @doc("Product name.")
   @minLength(1) @maxLength(120) name: string;
-  @doc("HTTPS URL of the GitHub.com repository.")
+  @doc("HTTPS URL of the repository on GitHub.com, GitLab.com, or a configured GitLab server.")
   @maxLength(512) repositoryUrl: string;
-  @doc("GitHub token with permission to read repository issues.")
+  @doc("Connection token with permission to read repository issues.")
   @minLength(1) @maxLength(512) token: string;
 }
 
-@doc("A product and its configured GitHub.com connection, if present.")
+@doc("A product and its configured tracker connection, if present.")
 model ProductConnection {
   @doc("Product identifier.")
   id: string;
@@ -72,7 +72,7 @@ model ProductConnection {
   repositoryUrl?: string;
 }
 
-@doc("Issue lifecycle state in GitHub.")
+@doc("Issue lifecycle state in the connected tracker.")
 enum IssueState {
   open,
   closed,
@@ -86,21 +86,21 @@ model IssueSummary {
   title: string;
 }
 
-@doc("A page of GitHub results with pull requests filtered out.")
+@doc("A page of issues from the connected repository.")
 model IssuePage {
   @doc("Issues on this page.")
   issues: IssueSummary[];
-  @doc("Whether GitHub reports a subsequent page.")
+  @doc("Whether the connected tracker reports a subsequent page.")
   hasNextPage: boolean;
 }
 
-@doc("An issue and its original GitHub address.")
+@doc("An issue and its original tracker address.")
 model IssueDetail extends IssueSummary {
   @doc("Current issue state.")
   state: IssueState;
   @doc("Issue description, if set.")
   description?: string;
-  @doc("Original issue URL on GitHub.")
+  @doc("Original issue URL in the connected tracker.")
   url: string;
 }
 
@@ -108,6 +108,8 @@ model IssueDetail extends IssueSummary {
 model ProductError {
   @doc("Application error code.")
   code: ProductErrorCode;
+  @doc("Originating tracker for GitLab errors. Tracker errors use the legacy github-prefixed codes for compatibility.")
+  provider?: "gitlab";
 }
 
 @doc("Stable error identifiers for the product API.")
@@ -127,12 +129,12 @@ enum ProductErrorCode {
 }
 
 @tag("Catalog")
-@summary("Create a product with a GitHub connection")
+@summary("Create a product with a GitHub or GitLab connection")
 @doc("Validates access to repository issues and grants the creator the administrator role.")
 @useAuth(EmployeeSession)
 @route("/api/products")
 @post
-op createProduct(@doc("Product and GitHub connection to create.") @body input: CreateProductRequest):
+op createProduct(@doc("Product and tracker connection to create.") @body input: CreateProductRequest):
   { @statusCode statusCode: 201; @body product: ProductConnection; }
   | UnauthorizedResponse
   | { @statusCode statusCode: 400; @body error: ProductError; }
@@ -247,7 +249,7 @@ op revokeProductAccess(
 op listIssues(
   @doc("Product identifier.") @path id: string,
   @doc("The requested issue state. Defaults to open.") @query state?: IssueState,
-  @doc("The page to read from GitHub. Defaults to 1.") @query @minValue(1) page?: int32,
+  @doc("The page to read from the connected tracker. Defaults to 1.") @query @minValue(1) page?: int32,
 ): IssuePage | UnauthorizedResponse | NotFoundResponse
   | { @statusCode statusCode: 400; @body error: ProductError; }
   | { @statusCode statusCode: 409; @body error: ProductError; }

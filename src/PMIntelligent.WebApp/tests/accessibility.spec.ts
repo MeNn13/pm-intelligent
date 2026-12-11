@@ -78,7 +78,7 @@ test("employee connects GitHub and opens the original issue with the keyboard", 
   await expect(name).toBeVisible();
   await name.fill(product.name);
   await page.getByLabel("URL репозитория").fill(product.repositoryUrl);
-  const token = page.getByLabel("Токен GitHub");
+  const token = page.getByLabel("Токен подключения");
   await token.fill("invalid");
   await token.press("Enter");
   await expect(page.getByRole("alert")).toContainText("GitHub отклонил токен");

@@ -5,27 +5,25 @@ using PMIntelligent.Domain;
 
 namespace PMIntelligent.Application;
 
-public sealed class ReadProductIssues(IReadRepositoryBase<ProductAggregate> products, IGitHubIssues github, IConnectionTokens tokens)
+public sealed class ReadProductIssues(IReadRepositoryBase<ProductAggregate> products, RepositoryTracking tracking, IConnectionTokens tokens)
 {
     public Task<Result<RepositoryIssuePage>> ListAsync(Guid productId, Guid employeeId, string state, int page,
         CancellationToken cancellationToken) =>
         WithConnectionAsync(productId, employeeId, (repository, token) =>
-            GitHubTracking.RequestAsync(() => github.ListAsync(repository, token, state, page, cancellationToken),
-                cancellationToken), cancellationToken);
+            tracking.ListAsync(repository, token, state, page, cancellationToken), cancellationToken);
 
     public Task<Result<RepositoryIssue>> GetAsync(Guid productId, Guid employeeId, int number,
         CancellationToken cancellationToken) =>
         WithConnectionAsync(productId, employeeId, async (repository, token) =>
         {
-            var issue = await GitHubTracking.RequestAsync(() => github.GetAsync(repository, token, number, cancellationToken),
-                cancellationToken, readingIssue: true);
+            var issue = await tracking.GetAsync(repository, token, number, cancellationToken);
             return issue.Bind(value => value is not null
                 ? Result.Ok(value)
                 : Result.Fail<RepositoryIssue>(new CatalogFailure(CatalogFailureKind.NotFound)));
         }, cancellationToken);
 
     private async Task<Result<T>> WithConnectionAsync<T>(Guid productId, Guid employeeId,
-        Func<GitHubRepositoryValueObject, string, Task<Result<T>>> read, CancellationToken cancellationToken)
+        Func<RepositoryValueObject, string, Task<Result<T>>> read, CancellationToken cancellationToken)
     {
         var product = await products.SingleOrDefaultAsync(new ProductForEmployee(productId, employeeId), cancellationToken);
         if (product is null)

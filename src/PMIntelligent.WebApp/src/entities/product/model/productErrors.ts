@@ -6,8 +6,8 @@ const messages: Record<ProductErrorCode | ProductAccessErrorCode, string> = {
   invalidIssuePage: "Запрошенная страница задач недоступна.",
   lastProductAdmin: "В продукте должен остаться хотя бы один админ.",
   invalidProductName: "Введите название продукта длиной до 120 символов.",
-  invalidRepositoryUrl: "Введите HTTPS-адрес репозитория на github.com.",
-  invalidToken: "Введите токен GitHub.",
+  invalidRepositoryUrl: "Введите HTTPS-адрес проекта на GitHub.com или разрешённом сервере GitLab.",
+  invalidToken: "Введите токен подключения.",
   githubInvalidToken: "GitHub отклонил токен. Проверьте его и повторите попытку.",
   githubRepositoryUnavailable:
     "GitHub не дал доступ к задачам. Проверьте адрес репозитория и права токена.",
@@ -29,7 +29,11 @@ export function productErrorMessage(
   if (response.status === 403) return "У вас нет прав управлять доступом.";
   if (response.status === 404) return "Запрошенная страница недоступна.";
   const data = response.data;
-  return typeof data === "object" && data && "code" in data && isProductErrorCode(data.code)
-    ? messages[data.code]
-    : fallback;
+  if (typeof data !== "object" || !data || !("code" in data) || !isProductErrorCode(data.code)) {
+    return fallback;
+  }
+  const message = messages[data.code];
+  return "provider" in data && data.provider === "gitlab"
+    ? message.replace("GitHub", "GitLab")
+    : message;
 }

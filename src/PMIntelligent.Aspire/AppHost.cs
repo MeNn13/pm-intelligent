@@ -41,6 +41,11 @@ if (browserTest)
     {
         _ = api.WithEnvironment("GitHub__TestOrigin", githubOrigin);
     }
+    if (Environment.GetEnvironmentVariable("TEST_GITLAB_ORIGIN") is { } gitlabOrigin)
+    {
+        _ = api.WithEnvironment("GitLab__TestOrigin", gitlabOrigin)
+            .WithEnvironment("GitLab__AllowedOrigins__0", "https://git.company.test:8443");
+    }
 }
 
 _ = builder.AddViteApp("webapp", "../PMIntelligent.WebApp")

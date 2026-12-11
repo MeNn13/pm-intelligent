@@ -51,7 +51,7 @@
       },
       "post": {
         "operationId": "createProduct",
-        "summary": "Create a product with a GitHub connection",
+        "summary": "Create a product with a GitHub or GitLab connection",
         "description": "Validates access to repository issues and grants the creator the administrator role.",
         "parameters": [],
         "responses": {
@@ -121,7 +121,7 @@
               }
             }
           },
-          "description": "Product and GitHub connection to create."
+          "description": "Product and tracker connection to create."
         },
         "security": [
           {
@@ -472,7 +472,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to read from GitHub. Defaults to 1.",
+            "description": "The page to read from the connected tracker. Defaults to 1.",
             "schema": {
               "type": "integer",
               "format": "int32",
@@ -704,16 +704,16 @@
           "repositoryUrl": {
             "type": "string",
             "maxLength": 512,
-            "description": "HTTPS URL of the GitHub.com repository."
+            "description": "HTTPS URL of the repository on GitHub.com, GitLab.com, or a configured GitLab server."
           },
           "token": {
             "type": "string",
             "minLength": 1,
             "maxLength": 512,
-            "description": "GitHub token with permission to read repository issues."
+            "description": "Connection token with permission to read repository issues."
           }
         },
-        "description": "The product name and credentials for its GitHub.com repository."
+        "description": "The product name and credentials for its GitHub or GitLab repository."
       },
       "HealthResponse": {
         "type": "object",
@@ -753,7 +753,7 @@
           },
           "url": {
             "type": "string",
-            "description": "Original issue URL on GitHub."
+            "description": "Original issue URL in the connected tracker."
           }
         },
         "allOf": [
@@ -761,7 +761,7 @@
             "$ref": "#/components/schemas/IssueSummary"
           }
         ],
-        "description": "An issue and its original GitHub address."
+        "description": "An issue and its original tracker address."
       },
       "IssuePage": {
         "type": "object",
@@ -779,10 +779,10 @@
           },
           "hasNextPage": {
             "type": "boolean",
-            "description": "Whether GitHub reports a subsequent page."
+            "description": "Whether the connected tracker reports a subsequent page."
           }
         },
-        "description": "A page of GitHub results with pull requests filtered out."
+        "description": "A page of issues from the connected repository."
       },
       "IssueState": {
         "type": "string",
@@ -790,7 +790,7 @@
           "open",
           "closed"
         ],
-        "description": "Issue lifecycle state in GitHub."
+        "description": "Issue lifecycle state in the connected tracker."
       },
       "IssueSummary": {
         "type": "object",
@@ -864,7 +864,7 @@
             "description": "Repository address. Omitted for a product without a connection."
           }
         },
-        "description": "A product and its configured GitHub.com connection, if present."
+        "description": "A product and its configured tracker connection, if present."
       },
       "ProductEmployee": {
         "type": "object",
@@ -900,6 +900,13 @@
               }
             ],
             "description": "Application error code."
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "gitlab"
+            ],
+            "description": "Originating tracker for GitLab errors. Tracker errors use the legacy github-prefixed codes for compatibility."
           }
         },
         "description": "An application error with a stable identifier for display."

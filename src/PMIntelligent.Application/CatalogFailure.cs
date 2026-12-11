@@ -9,13 +9,14 @@ public enum CatalogFailureKind
     LastProductAdmin,
     ConnectionMissing,
     ConnectionUnavailable,
-    InvalidGitHubToken,
-    GitHubRepositoryUnavailable,
-    GitHubRateLimited,
-    GitHubUnavailable
+    InvalidTrackerToken,
+    TrackerRepositoryUnavailable,
+    TrackerRateLimited,
+    TrackerUnavailable
 }
 
-public sealed class CatalogFailure(CatalogFailureKind kind) : Error(kind.ToString())
+public sealed class CatalogFailure(CatalogFailureKind kind, bool isGitHub = false) : Error(kind.ToString())
 {
     public CatalogFailureKind Kind { get; } = kind;
+    public bool IsGitHub { get; } = isGitHub;
 }

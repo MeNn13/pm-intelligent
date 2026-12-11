@@ -13,7 +13,7 @@ public sealed class ProductAggregate
     public Guid Id { get; }
     public string Name { get; }
     public IReadOnlyCollection<ProductMembershipEntity> Memberships => _memberships.AsReadOnly();
-    public GitHubConnectionValueObject? Connection { get; private set; }
+    public RepositoryConnectionValueObject? Connection { get; private set; }
 
     public ProductRole? RoleFor(Guid employeeId) => FindMembership(employeeId)?.Role;
 
@@ -55,7 +55,7 @@ public sealed class ProductAggregate
         return normalized is { Length: > 0 and <= 120 } && !normalized.Contains('\0') ? normalized : null;
     }
 
-    public static ProductAggregate Create(Guid id, string name, Guid administratorId, GitHubConnectionValueObject connection)
+    public static ProductAggregate Create(Guid id, string name, Guid administratorId, RepositoryConnectionValueObject connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
         if (id == Guid.Empty || administratorId == Guid.Empty)

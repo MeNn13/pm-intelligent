@@ -61,7 +61,7 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// The product name and credentials for its GitHub.com repository.
+    /// The product name and credentials for its GitHub or GitLab repository.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class CreateProductRequest
@@ -76,7 +76,7 @@ namespace PMIntelligent.API.Contracts
         public required string Name { get; set; }
 
         /// <summary>
-        /// HTTPS URL of the GitHub.com repository.
+        /// HTTPS URL of the repository on GitHub.com, GitLab.com, or a configured GitLab server.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("repositoryUrl")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
@@ -84,7 +84,7 @@ namespace PMIntelligent.API.Contracts
         public required string RepositoryUrl { get; set; }
 
         /// <summary>
-        /// GitHub token with permission to read repository issues.
+        /// Connection token with permission to read repository issues.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("token")]
         [System.ComponentModel.DataAnnotations.Required]
@@ -128,7 +128,7 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// An issue and its original GitHub address.
+    /// An issue and its original tracker address.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class IssueDetail : IssueSummary
@@ -149,7 +149,7 @@ namespace PMIntelligent.API.Contracts
         public string? Description { get; set; } = default!;
 
         /// <summary>
-        /// Original issue URL on GitHub.
+        /// Original issue URL in the connected tracker.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("url")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
@@ -158,7 +158,7 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// A page of GitHub results with pull requests filtered out.
+    /// A page of issues from the connected repository.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class IssuePage
@@ -172,7 +172,7 @@ namespace PMIntelligent.API.Contracts
         public required System.Collections.Generic.ICollection<IssueSummary> Issues { get; set; }
 
         /// <summary>
-        /// Whether GitHub reports a subsequent page.
+        /// Whether the connected tracker reports a subsequent page.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("hasNextPage")]
         public required bool HasNextPage { get; set; }
@@ -189,7 +189,7 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// Issue lifecycle state in GitHub.
+    /// Issue lifecycle state in the connected tracker.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public enum IssueState
@@ -273,7 +273,7 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// A product and its configured GitHub.com connection, if present.
+    /// A product and its configured tracker connection, if present.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class ProductConnection
@@ -369,6 +369,13 @@ namespace PMIntelligent.API.Contracts
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ProductErrorCode>))]
         public required ProductErrorCode Code { get; set; }
+
+        /// <summary>
+        /// Originating tracker for GitLab errors. Tracker errors use the legacy github-prefixed codes for compatibility.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("provider")]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ProductErrorProvider>))]
+        public ProductErrorProvider? Provider { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
@@ -500,6 +507,15 @@ namespace PMIntelligent.API.Contracts
             get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
             set { _additionalProperties = value; }
         }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum ProductErrorProvider
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"gitlab")]
+        Gitlab = 0,
 
     }
 
