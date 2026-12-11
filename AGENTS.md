@@ -22,6 +22,11 @@
 У проекта один предметный контекст. Словарь хранится в `GLOSSARY.md`,
 архитектурные решения — в `docs/adr/`. См. `docs/agents/domain.md`.
 
+### Архитектура
+
+При изменении серверных слоёв, EF Core или структуры WebApp см.
+`docs/agents/architecture.md`.
+
 ### Проверки
 
 При изменении HTTP-контракта редактируй TypeSpec, запускай `mise run generate`

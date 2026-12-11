@@ -38,8 +38,16 @@ GitLab. Целевой пользовательский сценарий выг�
 ## Установка и запуск
 
 Для локальной разработки нужны [mise](https://mise.jdx.dev/getting-started.html)
-и Docker Desktop либо запущенный Docker Engine. При первом запуске из нового
-клона подтвердите доверие к конфигурации командой `mise trust`. Запуск из корня:
+и Docker Desktop либо запущенный Docker Engine.
+
+В Windows проверь доступность команды через `Get-Command mise`. При установке
+через WinGet и отсутствии команды в `PATH` проверь
+`%LOCALAPPDATA%\Microsoft\WinGet\Links\mise.exe` и папку
+`%LOCALAPPDATA%\Microsoft\WinGet\Packages\jdx.mise_*`. Найденный `mise.exe`
+можно запускать из PowerShell по полному пути через оператор `&`.
+
+При первом запуске из нового клона подтвердите доверие к конфигурации
+командой `mise trust`, затем запустите приложение из корня репозитория.
 
 ```sh
 mise run dev
