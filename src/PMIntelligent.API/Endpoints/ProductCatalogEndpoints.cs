@@ -30,9 +30,10 @@ internal sealed class GetProductEndpoint : EndpointWithoutRequest<IResult>
     public override async Task HandleAsync(CancellationToken cancellationToken)
     {
         var products = Resolve<IReadRepositoryBase<ProductAggregate>>();
+        var employeeId = ProductHttp.EmployeeId(User);
         var product = await products.SingleOrDefaultAsync(
-            new ProductForEmployee(Route<Guid>("id"), ProductHttp.EmployeeId(User)), cancellationToken);
-        _ = await Send.ResultAsync(product is null ? Results.NotFound() : Results.Ok(ProductHttp.MapProduct(product)));
+            new ProductForEmployee(Route<Guid>("id"), employeeId), cancellationToken);
+        _ = await Send.ResultAsync(product is null ? Results.NotFound() : Results.Ok(ProductHttp.MapProduct(product, employeeId)));
     }
 }
 
@@ -67,12 +68,13 @@ internal sealed class CreateProductEndpoint : Endpoint<CreateProductInput, IResu
     public override async Task HandleAsync(CreateProductInput input, CancellationToken cancellationToken)
     {
         var connectProduct = Resolve<ConnectProduct>();
+        var employeeId = ProductHttp.EmployeeId(User);
         var body = input.Body!;
         var repository = GitHubRepositoryValueObject.Parse(body.RepositoryUrl)!;
-        var result = await connectProduct.ExecuteAsync(ProductHttp.EmployeeId(User), body.Name, repository,
+        var result = await connectProduct.ExecuteAsync(employeeId, body.Name, repository,
             body.Token.Trim(), cancellationToken);
         _ = await Send.ResultAsync(result.IsFailed
             ? ProductHttp.Error(result.Errors[0], invalidConnectionStatus: 422)
-            : Results.Created($"/api/products/{result.Value.Id}", ProductHttp.MapProduct(result.Value)));
+            : Results.Created($"/api/products/{result.Value.Id}", ProductHttp.MapProduct(result.Value, employeeId)));
     }
 }

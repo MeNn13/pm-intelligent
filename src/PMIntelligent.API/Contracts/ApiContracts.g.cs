@@ -235,6 +235,44 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
+    /// An error caused by a product membership change.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ProductAccessError
+    {
+
+        /// <summary>
+        /// Reason the access change was refused.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("code")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ProductAccessErrorCode>))]
+        public required ProductAccessErrorCode Code { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// Stable error identifiers for access changes.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum ProductAccessErrorCode
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"lastProductAdmin")]
+        LastProductAdmin = 0,
+
+    }
+
+    /// <summary>
     /// A product and its configured GitHub.com connection, if present.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
@@ -256,10 +294,55 @@ namespace PMIntelligent.API.Contracts
         public required string Name { get; set; }
 
         /// <summary>
+        /// The signed-in employee's role in this product.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("role")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ProductRole>))]
+        public required ProductRole Role { get; set; }
+
+        /// <summary>
         /// Repository address. Omitted for a product without a connection.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("repositoryUrl")]
         public string? RepositoryUrl { get; set; } = default!;
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// An employee who has signed in to PM Intelligent.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ProductEmployee
+    {
+
+        /// <summary>
+        /// Internal employee identifier.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public required string Id { get; set; }
+
+        /// <summary>
+        /// Employee login, when provided by the identity provider.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("username")]
+        public string? Username { get; set; } = default!;
+
+        /// <summary>
+        /// Employee name, when provided by the identity provider.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public string? Name { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
@@ -340,6 +423,83 @@ namespace PMIntelligent.API.Contracts
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"githubUnavailable")]
         GithubUnavailable = 11,
+
+    }
+
+    /// <summary>
+    /// An employee and their role in the product.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ProductMembership
+    {
+
+        /// <summary>
+        /// Employee who has access to the product.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("employee")]
+        [System.ComponentModel.DataAnnotations.Required]
+        public required ProductEmployee Employee { get; set; }
+
+        /// <summary>
+        /// Role of the employee in this product.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("role")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ProductRole>))]
+        public required ProductRole Role { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// Product roles, in order of increasing permissions. Readers can view issues, editors can also edit them, and admins can also manage access and the connection.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum ProductRole
+    {
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"reader")]
+        Reader = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"editor")]
+        Editor = 1,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName(@"admin")]
+        Admin = 2,
+
+    }
+
+    /// <summary>
+    /// Role to assign to an employee in the product.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SetProductRoleRequest
+    {
+
+        /// <summary>
+        /// The new role in this product.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("role")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ProductRole>))]
+        public required ProductRole Role { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
 
     }
 

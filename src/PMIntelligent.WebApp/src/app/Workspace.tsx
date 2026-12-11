@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { AddProductPage } from "../pages/add-product";
 import { CatalogPage } from "../pages/catalog";
 import { ProductPage, type ProductView } from "../pages/product";
-import type { CatalogProduct } from "../shared/api";
+import { listProducts, type CatalogProduct } from "../shared/api";
 
 function parseProductView(segments: string[], query: string | undefined): ProductView | undefined {
   const [view, issueId, extra] = segments;
   if (extra !== undefined) return;
   if (view === "connection" && issueId === undefined) return { type: "connection" };
+  if (view === "access" && issueId === undefined) return { type: "access" };
   if (view !== "issues" && view !== undefined) return;
   if (issueId !== undefined) {
     const number = Number(issueId);
@@ -44,6 +45,18 @@ export default function Workspace({ products: initialProducts }: { products: Cat
   }, [path]);
 
   const [root, productId, ...segments] = path.split("/");
+  useEffect(() => {
+    if (productId) return;
+    const controller = new AbortController();
+    listProducts({ signal: controller.signal })
+      .then((response) => {
+        if (!controller.signal.aborted && response.status === 200) setProducts(response.data);
+      })
+      .catch(() => {
+        // The current catalog remains available when a refresh fails.
+      });
+    return () => controller.abort();
+  }, [productId]);
   const product =
     root === "#products" ? products.find((entry) => entry.id === productId) : undefined;
   const view = product ? parseProductView(segments, query) : undefined;
@@ -72,7 +85,7 @@ export default function Workspace({ products: initialProducts }: { products: Cat
             }}
           />
         ) : product && view ? (
-          <ProductPage key={product.id} product={product} view={view} />
+          <ProductPage key={path} product={product} view={view} />
         ) : productId ? (
           <section>
             <h2 tabIndex={-1}>Продукт недоступен</h2>

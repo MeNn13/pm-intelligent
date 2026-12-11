@@ -9,23 +9,30 @@ import {
   SidebarMenuItem,
   SidebarProvider,
 } from "glisse";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   getIssue,
   getProduct,
   listIssues,
+  listProductMemberships,
   type CatalogProduct,
   type IssueState,
+  type ProductConnection,
 } from "../../../shared/api";
 import { productErrorMessage } from "../../../entities/product";
+import ProductAccess from "./ProductAccess";
 import "./styles.css";
 
 type IssuesView = { type: "issues"; state: IssueState; page: number };
-export type ProductView = { type: "connection" } | { type: "issue"; number: number } | IssuesView;
+export type ProductView =
+  | { type: "connection" }
+  | { type: "access" }
+  | { type: "issue"; number: number }
+  | IssuesView;
 
 type ReadResponse<T> =
   | { status: 200; data: T }
-  | { status: 0 | 400 | 401 | 404 | 409 | 502; data?: unknown };
+  | { status: 0 | 400 | 401 | 403 | 404 | 409 | 502; data?: unknown };
 
 function ProductRequest<T>({
   read,
@@ -64,84 +71,141 @@ export default function ProductPage({
   product: CatalogProduct;
   view: ProductView;
 }) {
-  const base = `#products/${product.id}`;
-  const connection = view.type === "connection";
+  const [revision, setRevision] = useState(0);
+  const read = useCallback(
+    (signal: AbortSignal) => getProduct(product.id, { signal }),
+    [product.id],
+  );
   return (
     <section aria-labelledby="product-name">
       <h2 id="product-name" tabIndex={-1}>
         {product.name}
       </h2>
-      <SidebarProvider className="product-layout" breakpoint={0} shortcut={false}>
-        <Sidebar collapsible="none">
-          <SidebarContent>
-            <nav aria-label="Меню продукта">
-              <SidebarGroup>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    <SidebarMenuItem>
-                      <SidebarMenuButton
-                        isActive={!connection}
-                        render={
-                          <a
-                            href={`${base}/issues`}
-                            aria-label="Задачи"
-                            aria-current={!connection ? "page" : undefined}
-                          />
-                        }
-                      >
-                        Задачи
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                    <SidebarMenuItem>
-                      <SidebarMenuButton
-                        isActive={connection}
-                        render={
-                          <a
-                            href={`${base}/connection`}
-                            aria-label="Подключение"
-                            aria-current={connection ? "page" : undefined}
-                          />
-                        }
-                      >
-                        Подключение
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            </nav>
-          </SidebarContent>
-        </Sidebar>
-        <div className="product-content">
-          {connection ? (
-            <Connection id={product.id} />
-          ) : view.type === "issue" ? (
-            <Issue key={view.number} id={product.id} number={view.number} />
-          ) : (
-            <Issues id={product.id} base={base} view={view} />
-          )}
-        </div>
-      </SidebarProvider>
+      <ProductRequest key={revision} read={read} fallback="Не удалось загрузить продукт.">
+        {(loaded) => (
+          <ProductDetails
+            product={loaded}
+            view={view}
+            refreshAccess={() => setRevision((value) => value + 1)}
+          />
+        )}
+      </ProductRequest>
     </section>
   );
 }
 
-function Connection({ id }: { id: string }) {
+function ProductDetails({
+  product,
+  view,
+  refreshAccess,
+}: {
+  product: ProductConnection;
+  view: ProductView;
+  refreshAccess: () => void;
+}) {
+  const base = `#products/${product.id}`;
+  const issues = view.type === "issues" || view.type === "issue";
+  const readAccess = useCallback(
+    (signal: AbortSignal) => listProductMemberships(product.id, { signal }),
+    [product.id],
+  );
+  return (
+    <SidebarProvider className="product-layout" breakpoint={0} shortcut={false}>
+      <Sidebar collapsible="none">
+        <SidebarContent>
+          <nav aria-label="Меню продукта">
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={issues}
+                      render={
+                        <a
+                          href={`${base}/issues`}
+                          aria-label="Задачи"
+                          aria-current={issues ? "page" : undefined}
+                        />
+                      }
+                    >
+                      Задачи
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={view.type === "connection"}
+                      render={
+                        <a
+                          href={`${base}/connection`}
+                          aria-label="Подключение"
+                          aria-current={view.type === "connection" ? "page" : undefined}
+                        />
+                      }
+                    >
+                      Подключение
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  {product.role === "admin" && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        isActive={view.type === "access"}
+                        render={
+                          <a
+                            href={`${base}/access`}
+                            aria-label="Доступ"
+                            aria-current={view.type === "access" ? "page" : undefined}
+                          />
+                        }
+                      >
+                        Доступ
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </nav>
+        </SidebarContent>
+      </Sidebar>
+      <div className="product-content">
+        {view.type === "connection" ? (
+          <Connection repositoryUrl={product.repositoryUrl} />
+        ) : view.type === "access" ? (
+          <>
+            <h3>Доступ</h3>
+            {product.role === "admin" ? (
+              <ProductRequest read={readAccess} fallback="Не удалось загрузить участников.">
+                {(members) => (
+                  <ProductAccess
+                    id={product.id}
+                    initialMembers={members}
+                    refreshAccess={refreshAccess}
+                  />
+                )}
+              </ProductRequest>
+            ) : (
+              <p role="alert">{productErrorMessage({ status: 403 }, "")}</p>
+            )}
+          </>
+        ) : view.type === "issue" ? (
+          <Issue key={view.number} id={product.id} number={view.number} />
+        ) : (
+          <Issues id={product.id} base={base} view={view} />
+        )}
+      </div>
+    </SidebarProvider>
+  );
+}
+
+function Connection({ repositoryUrl }: { repositoryUrl?: string }) {
   return (
     <>
       <h3>Подключение</h3>
-      <ProductRequest
-        read={(signal) => getProduct(id, { signal })}
-        fallback="Не удалось загрузить подключение."
-      >
-        {(product) =>
-          product.repositoryUrl ? (
-            <a href={product.repositoryUrl}>{product.repositoryUrl}</a>
-          ) : (
-            <p>К этому продукту ещё не подключён репозиторий.</p>
-          )
-        }
-      </ProductRequest>
+      {repositoryUrl ? (
+        <a href={repositoryUrl}>{repositoryUrl}</a>
+      ) : (
+        <p>К этому продукту ещё не подключён репозиторий.</p>
+      )}
     </>
   );
 }

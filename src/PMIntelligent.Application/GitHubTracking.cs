@@ -33,6 +33,8 @@ public sealed class GitHubRequestException(HttpStatusCode status, bool rateLimit
 public enum CatalogFailureKind
 {
     NotFound,
+    Forbidden,
+    LastProductAdmin,
     ConnectionMissing,
     ConnectionUnavailable,
     InvalidGitHubToken,
