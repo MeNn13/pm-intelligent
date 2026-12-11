@@ -1,4 +1,5 @@
 using FluentResults;
+using PMIntelligent.Domain;
 
 namespace PMIntelligent.Application;
 
@@ -15,8 +16,8 @@ public enum CatalogFailureKind
     TrackerUnavailable
 }
 
-public sealed class CatalogFailure(CatalogFailureKind kind, bool isGitHub = false) : Error(kind.ToString())
+public sealed class CatalogFailure(CatalogFailureKind kind, RepositoryProvider? provider = null) : Error(kind.ToString())
 {
     public CatalogFailureKind Kind { get; } = kind;
-    public bool IsGitHub { get; } = isGitHub;
+    public RepositoryProvider? Provider { get; } = provider;
 }

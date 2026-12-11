@@ -1,6 +1,9 @@
 import type { ProductAccessErrorCode, ProductErrorCode } from "../../../shared/api";
 
-const messages: Record<ProductErrorCode | ProductAccessErrorCode, string> = {
+const messages: Record<
+  ProductErrorCode | ProductAccessErrorCode,
+  string | ((tracker: string) => string)
+> = {
   invalidRequest: "Не удалось обработать запрос. Проверьте введённые данные.",
   unsupportedMediaType: "Сервер ожидает данные в формате JSON.",
   invalidIssuePage: "Запрошенная страница задач недоступна.",
@@ -8,11 +11,11 @@ const messages: Record<ProductErrorCode | ProductAccessErrorCode, string> = {
   invalidProductName: "Введите название продукта длиной до 120 символов.",
   invalidRepositoryUrl: "Введите HTTPS-адрес проекта на GitHub.com или разрешённом сервере GitLab.",
   invalidToken: "Введите токен подключения.",
-  githubInvalidToken: "GitHub отклонил токен. Проверьте его и повторите попытку.",
-  githubRepositoryUnavailable:
-    "GitHub не дал доступ к задачам. Проверьте адрес репозитория и права токена.",
-  githubRateLimited: "Достигнут лимит запросов к GitHub. Повторите попытку позже.",
-  githubUnavailable: "GitHub временно недоступен. Повторите попытку позже.",
+  githubInvalidToken: (tracker) => `${tracker} отклонил токен. Проверьте его и повторите попытку.`,
+  githubRepositoryUnavailable: (tracker) =>
+    `${tracker} не дал доступ к задачам. Проверьте адрес репозитория и права токена.`,
+  githubRateLimited: (tracker) => `Достигнут лимит запросов к ${tracker}. Повторите попытку позже.`,
+  githubUnavailable: (tracker) => `${tracker} временно недоступен. Повторите попытку позже.`,
   connectionMissing: "К этому продукту ещё не подключён репозиторий.",
   connectionUnavailable: "Не удалось открыть сохранённое подключение.",
 };
@@ -33,7 +36,6 @@ export function productErrorMessage(
     return fallback;
   }
   const message = messages[data.code];
-  return "provider" in data && data.provider === "gitlab"
-    ? message.replace("GitHub", "GitLab")
-    : message;
+  const tracker = "provider" in data && data.provider === "gitlab" ? "GitLab" : "GitHub";
+  return typeof message === "string" ? message : message(tracker);
 }

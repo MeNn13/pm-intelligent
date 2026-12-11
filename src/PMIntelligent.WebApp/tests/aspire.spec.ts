@@ -63,7 +63,7 @@ test("employee signs in through Keycloak, connects GitHub and opens an issue", a
 
 for (const repositoryUrl of [
   "https://gitlab.com/pm/platform/cloud",
-  "https://git.company.test:8443/pm/platform/company",
+  "https://git.company.test:8443/tools/gitlab/pm/platform/company",
 ]) {
   test(`employee connects ${repositoryUrl} and opens a closed issue`, async ({ page }) => {
     await registerEmployee(page);

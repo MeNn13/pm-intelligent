@@ -21,7 +21,8 @@ public sealed class ProductConnectionTests
     [Theory]
     [InlineData("https://gitlab.com")]
     [InlineData("https://git.company.test:8443")]
-    public async Task EmployeeConnectsNestedGitLabProjectAndReadsIssues(string origin)
+    [InlineData("https://git.company.test:8443/tools/gitlab")]
+    public async Task EmployeeConnectsNestedGitLabProjectAndReadsIssues(string serverUrl)
     {
         await using var postgres = new PostgreSqlBuilder("postgres:18.3")
             .WithLabel("io.pm-intelligent.project", "pm-intelligent").Build();
@@ -30,9 +31,10 @@ public sealed class ProductConnectionTests
         using var configured = ConfigureApplication(original, postgres);
         using var application = configured.WithWebHostBuilder(builder =>
         {
-            _ = builder.UseSetting("GitLab:AllowedOrigins:0", "https://git.company.test:8443");
+            _ = builder.UseSetting("GitLab:AllowedBaseUrls:0", "https://git.company.test:8443");
+            _ = builder.UseSetting("GitLab:AllowedBaseUrls:1", "https://git.company.test:8443/tools/gitlab");
             _ = builder.ConfigureServices(services => services.AddHttpClient("GitLabIssues")
-                .ConfigurePrimaryHttpMessageHandler(() => new GitLabFixture(origin)));
+                .ConfigurePrimaryHttpMessageHandler(() => new GitLabFixture(new Uri(serverUrl))));
         });
         await using var scope = application.Services.CreateAsyncScope();
         var identity = scope.ServiceProvider.GetRequiredService<ResolveEmployeeIdentity>();
@@ -41,7 +43,7 @@ public sealed class ProductConnectionTests
         using var client = CreateClient(application, creator);
         using var reader = CreateClient(application, colleague);
         const string token = "valid-fixture-token";
-        string repositoryUrl = $"{origin}/acme/platform/planning";
+        string repositoryUrl = $"{serverUrl}/acme/platform/planning";
 
         using var invalid = await client.PostAsJsonAsync("/api/products",
             new { name = "Planning", repositoryUrl, token = "expired-fixture-token" });
@@ -399,16 +401,16 @@ public sealed class ProductConnectionTests
         };
     }
 
-    private sealed class GitLabFixture(string origin) : HttpMessageHandler
+    private sealed class GitLabFixture(Uri server) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            const string path = "/api/v4/projects/acme%2Fplatform%2Fplanning/issues";
+            string path = $"{server.AbsolutePath.TrimEnd('/')}/api/v4/projects/acme%2Fplatform%2Fplanning/issues";
             const string first = """{"id":7000,"iid":7,"title":"Planning","state":"opened"}""";
             const string second = """{"id":9000,"iid":9,"title":"Roadmap","state":"opened"}""";
             const string closed = """{"id":8000,"iid":8,"title":"Release","state":"closed","description":"Confirm release date"}""";
             var uri = request.RequestUri!;
-            Assert.Equal(origin, uri.GetLeftPart(UriPartial.Authority));
+            Assert.Equal(server.GetLeftPart(UriPartial.Authority), uri.GetLeftPart(UriPartial.Authority));
             Assert.StartsWith(path, uri.AbsolutePath);
             if (Assert.Single(request.Headers.GetValues("PRIVATE-TOKEN")) != "valid-fixture-token")
             {

@@ -54,7 +54,7 @@ builder.Services.AddHttpClient<IGitHubIssues, GitHubIssues>("GitHubIssues", clie
     UseCookies = false
 }).RedactLoggedHeaders(["Authorization"]);
 builder.Services.AddSingleton(new GitLabServers(
-    builder.Configuration.GetSection("GitLab:AllowedOrigins").Get<string[]>() ?? []));
+    builder.Configuration.GetSection("GitLab:AllowedBaseUrls").Get<string[]>() ?? []));
 builder.Services.AddHttpClient<IGitLabIssues, GitLabIssues>("GitLabIssues", client =>
 {
     if (builder.Environment.IsDevelopment()

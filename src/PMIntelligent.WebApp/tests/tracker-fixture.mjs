@@ -7,7 +7,10 @@ const issue = {
   body: "Сотрудник открывает существующую задачу.",
 };
 const githubIssues = "/repos/MeNn13/pm-intelligent/issues";
-const gitlabIssues = /^\/api\/v4\/projects\/pm%2Fplatform%2F(?:cloud|company)\/issues(?:\/(\d+))?$/;
+const gitlabIssues = [
+  "/api/v4/projects/pm%2Fplatform%2Fcloud/issues",
+  "/tools/gitlab/api/v4/projects/pm%2Fplatform%2Fcompany/issues",
+];
 const gitlabFirst = { iid: 10, title: "Спланировать релиз", state: "opened" };
 const gitlabSecond = { iid: 11, title: "Уточнить сроки", state: "opened" };
 const gitlabClosed = {
@@ -23,7 +26,7 @@ createServer((request, response) => {
     response.end();
     return;
   }
-  const gitlab = gitlabIssues.exec(pathname);
+  const gitlab = gitlabIssues.find((path) => pathname === path || pathname.startsWith(`${path}/`));
   const authorized = gitlab
     ? request.headers["private-token"] === "fixture-read-token"
     : request.headers.authorization === "Bearer fixture-read-token";
@@ -33,8 +36,9 @@ createServer((request, response) => {
   }
   let data;
   if (gitlab) {
-    if (gitlab[1]) {
-      data = gitlab[1] === "12" ? gitlabClosed : undefined;
+    const iid = pathname.slice(gitlab.length + 1);
+    if (iid) {
+      data = iid === "12" ? gitlabClosed : undefined;
     } else if (searchParams.get("state") === "closed") {
       data = [gitlabClosed];
     } else if (searchParams.get("state") === "opened") {

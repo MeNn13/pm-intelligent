@@ -54,7 +54,7 @@ internal sealed class CreateProductValidator : Validator<CreateProductInput>
                 .WithErrorCode(nameof(ProductErrorCode.InvalidProductName));
             _ = RuleFor(input => input.Body!.RepositoryUrl)
                 .Must(url => RepositoryValueObject.Parse(url) is { } repository
-                    && (repository.IsGitHub || gitlab.Allows(repository.Origin)))
+                    && (repository.Provider == RepositoryProvider.GitHub || gitlab.Allows(repository)))
                 .WithErrorCode(nameof(ProductErrorCode.InvalidRepositoryUrl));
             _ = RuleFor(input => input.Body!.Token)
                 .Must(token => token?.Trim() is { Length: > 0 and <= 512 } value

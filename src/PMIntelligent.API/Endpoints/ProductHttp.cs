@@ -41,18 +41,18 @@ internal static class ProductHttp
             }),
             CatalogFailureKind.ConnectionMissing => Error(ProductErrorCode.ConnectionMissing, 409),
             CatalogFailureKind.ConnectionUnavailable => Error(ProductErrorCode.ConnectionUnavailable, 502),
-            CatalogFailureKind.InvalidTrackerToken => Error(ProductErrorCode.GithubInvalidToken, invalidConnectionStatus, failure),
-            CatalogFailureKind.TrackerRepositoryUnavailable => Error(ProductErrorCode.GithubRepositoryUnavailable, invalidConnectionStatus, failure),
-            CatalogFailureKind.TrackerRateLimited => Error(ProductErrorCode.GithubRateLimited, 502, failure),
-            CatalogFailureKind.TrackerUnavailable => Error(ProductErrorCode.GithubUnavailable, 502, failure),
+            CatalogFailureKind.InvalidTrackerToken => Error(ProductErrorCode.GithubInvalidToken, invalidConnectionStatus, failure.Provider),
+            CatalogFailureKind.TrackerRepositoryUnavailable => Error(ProductErrorCode.GithubRepositoryUnavailable, invalidConnectionStatus, failure.Provider),
+            CatalogFailureKind.TrackerRateLimited => Error(ProductErrorCode.GithubRateLimited, 502, failure.Provider),
+            CatalogFailureKind.TrackerUnavailable => Error(ProductErrorCode.GithubUnavailable, 502, failure.Provider),
             _ => throw new InvalidOperationException("Unsupported catalog error.")
         };
     }
 
-    private static IResult Error(ProductErrorCode code, int status, CatalogFailure? trackerFailure = null) =>
+    private static IResult Error(ProductErrorCode code, int status, RepositoryProvider? provider = null) =>
         Results.Json(new ProductError
         {
             Code = code,
-            Provider = trackerFailure is { IsGitHub: false } ? ProductErrorProvider.Gitlab : null
+            Provider = provider == RepositoryProvider.GitLab ? ProductErrorProvider.Gitlab : null
         }, statusCode: status);
 }

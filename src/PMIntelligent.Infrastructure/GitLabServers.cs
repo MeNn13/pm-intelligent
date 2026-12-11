@@ -1,21 +1,40 @@
+using PMIntelligent.Domain;
+
 namespace PMIntelligent.Infrastructure;
 
 public sealed class GitLabServers
 {
-    private readonly HashSet<string> _origins = new(StringComparer.Ordinal) { "https://gitlab.com" };
+    private readonly Uri[] _servers;
 
-    public GitLabServers(IEnumerable<string> allowedOrigins)
+    public GitLabServers(IEnumerable<string> allowedBaseUrls)
     {
-        foreach (string value in allowedOrigins)
+        var servers = new List<Uri> { new("https://gitlab.com/") };
+        foreach (string value in allowedBaseUrls)
         {
             if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
-                || uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length != 0 || uri.PathAndQuery != "/" || uri.Fragment.Length != 0)
+                || uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
             {
-                throw new ArgumentException("GitLab:AllowedOrigins must contain HTTPS origins.", nameof(allowedOrigins));
+                throw new ArgumentException("GitLab:AllowedBaseUrls must contain HTTPS base URLs.", nameof(allowedBaseUrls));
             }
-            _ = _origins.Add(uri.GetLeftPart(UriPartial.Authority));
+            servers.Add(new Uri(uri.AbsoluteUri.TrimEnd('/') + "/"));
         }
+        _servers = servers.OrderByDescending(server => server.AbsolutePath.Length).ToArray();
     }
 
-    public bool Allows(string origin) => _origins.Contains(origin);
+    public bool Allows(RepositoryValueObject repository) => ResolveProject(repository) is not null;
+
+    internal GitLabProject? ResolveProject(RepositoryValueObject repository)
+    {
+        string url = repository.Url;
+        var server = _servers.FirstOrDefault(candidate => url.StartsWith(candidate.AbsoluteUri, StringComparison.Ordinal));
+        if (server is null)
+        {
+            return null;
+        }
+
+        string path = url[server.AbsoluteUri.Length..];
+        return path.Contains('/') ? new GitLabProject(server, path) : null;
+    }
 }
+
+internal sealed record GitLabProject(Uri Server, string Path);

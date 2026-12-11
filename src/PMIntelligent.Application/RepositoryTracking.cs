@@ -50,7 +50,7 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
     {
         try
         {
-            return Result.Ok(await request(repository.IsGitHub ? github : gitlab));
+            return Result.Ok(await request(repository.Provider == RepositoryProvider.GitHub ? github : gitlab));
         }
         catch (RepositoryRequestException error)
         {
@@ -63,12 +63,12 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
                     => CatalogFailureKind.TrackerRepositoryUnavailable,
                 _ => CatalogFailureKind.TrackerUnavailable
             };
-            return Result.Fail<T>(new CatalogFailure(failure, repository.IsGitHub));
+            return Result.Fail<T>(new CatalogFailure(failure, repository.Provider));
         }
         catch (Exception error) when (error is JsonException or HttpRequestException
             || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            return Result.Fail<T>(new CatalogFailure(CatalogFailureKind.TrackerUnavailable, repository.IsGitHub));
+            return Result.Fail<T>(new CatalogFailure(CatalogFailureKind.TrackerUnavailable, repository.Provider));
         }
     }
 }

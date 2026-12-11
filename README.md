@@ -83,9 +83,10 @@ Keycloak точный HTTPS-адрес WebApp с путём `/auth/callback`. М
 
 Для нового продукта укажите HTTPS-адрес репозитория GitHub.com или проекта GitLab
 и токен с доступом на чтение задач. GitLab.com доступен по умолчанию. Для
-корпоративного GitLab добавьте адрес сервера в конфигурацию API, например
-`GitLab__AllowedOrigins__0=https://gitlab.company.example:8443`. В форме
-укажите полный URL проекта, включая группы и подгруппы.
+корпоративного GitLab добавьте базовый URL в конфигурацию API, например
+`GitLab__AllowedBaseUrls__0=https://gitlab.company.example:8443`. Если GitLab
+установлен под префиксом вроде `/tools/gitlab`, включите префикс в базовый URL.
+В форме укажите полный URL проекта, включая группы и подгруппы.
 
 API шифрует токен с помощью ASP.NET Core Data Protection. При развёртывании
 задайте `Catalog__KeyRingPath` как

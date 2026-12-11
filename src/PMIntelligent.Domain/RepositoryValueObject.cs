@@ -13,7 +13,8 @@ public sealed partial record RepositoryValueObject
     public string Origin { get; }
     public string Path { get; }
     public string Url => $"{Origin}/{Path}";
-    public bool IsGitHub => Origin == "https://github.com";
+    public RepositoryProvider Provider => Origin == "https://github.com"
+        ? RepositoryProvider.GitHub : RepositoryProvider.GitLab;
 
     internal static RepositoryValueObject FromCanonicalUrl(string url)
     {
@@ -59,4 +60,10 @@ public sealed partial record RepositoryValueObject
     [GeneratedRegex(@"\A(https://[^/?#\\@%\s]+)/([a-z0-9._-]+(?:/[a-z0-9._-]+)+)/?\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex GitLabUrl();
+}
+
+public enum RepositoryProvider
+{
+    GitHub,
+    GitLab
 }

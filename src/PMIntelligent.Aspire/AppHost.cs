@@ -44,7 +44,7 @@ if (browserTest)
     if (Environment.GetEnvironmentVariable("TEST_GITLAB_ORIGIN") is { } gitlabOrigin)
     {
         _ = api.WithEnvironment("GitLab__TestOrigin", gitlabOrigin)
-            .WithEnvironment("GitLab__AllowedOrigins__0", "https://git.company.test:8443");
+            .WithEnvironment("GitLab__AllowedBaseUrls__0", "https://git.company.test:8443/tools/gitlab");
     }
 }
 

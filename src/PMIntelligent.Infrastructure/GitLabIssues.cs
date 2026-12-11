@@ -38,13 +38,13 @@ public sealed class GitLabIssues(HttpClient client, GitLabServers servers) : IGi
     private async Task<HttpResponseMessage> SendAsync(RepositoryValueObject repository, string token, string path,
         CancellationToken cancellationToken)
     {
-        if (!servers.Allows(repository.Origin))
+        if (servers.ResolveProject(repository) is not { } project)
         {
             throw new RepositoryRequestException(HttpStatusCode.Forbidden, rateLimited: false);
         }
 
-        var origin = client.BaseAddress ?? new Uri(repository.Origin);
-        var url = new Uri(origin, $"/api/v4/projects/{Uri.EscapeDataString(repository.Path)}/{path}");
+        string apiPath = $"{project.Server.AbsolutePath}api/v4/projects/{Uri.EscapeDataString(project.Path)}/{path}";
+        var url = new Uri(client.BaseAddress ?? project.Server, apiPath);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Add("PRIVATE-TOKEN", token);
         var response = await client.SendAsync(request, cancellationToken);
