@@ -54,6 +54,9 @@ public sealed class ProductConnectionTests
         using var invalid = await admin.PutAsJsonAsync(connectionUrl, new { token = " " });
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal(ProductErrorCode.InvalidToken, (await invalid.Content.ReadFromJsonAsync<ProductError>())!.Code);
+        using var tooLong = await admin.PutAsJsonAsync(connectionUrl, new { token = new string('a', 512) + " " });
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Equal(ProductErrorCode.InvalidToken, (await tooLong.Content.ReadFromJsonAsync<ProductError>())!.Code);
 
         using var refused = await admin.PutAsJsonAsync(connectionUrl, new { token = rejected });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);

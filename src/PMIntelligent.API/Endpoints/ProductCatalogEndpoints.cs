@@ -76,7 +76,7 @@ internal sealed class ReplaceConnectionTokenValidator : Validator<ReplaceConnect
         _ = RuleFor(input => input.Body).NotNull().WithErrorCode(nameof(ProductErrorCode.InvalidRequest)).DependentRules(() =>
         {
             _ = RuleFor(input => input.Body!.Token)
-                .Must(ProductHttp.IsValidConnectionToken)
+                .Must(token => token is { Length: <= 512 } && ProductHttp.IsValidConnectionToken(token))
                 .WithErrorCode(nameof(ProductErrorCode.InvalidToken));
         });
     }

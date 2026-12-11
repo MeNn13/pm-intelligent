@@ -28,10 +28,10 @@ public sealed class ReplaceConnectionToken(
                 return Result.Fail(new CatalogFailure(CatalogFailureKind.ConnectionMissing));
             }
 
-            var access = await tracking.ListAsync(connection.Repository, token, "open", 1, cancellationToken);
+            var access = await tracking.VerifyIssueAccessAsync(connection.Repository, token, cancellationToken);
             if (access.IsFailed)
             {
-                return access.ToResult();
+                return access;
             }
 
             product.ReplaceConnectionToken(tokens.Protect(productId, token));

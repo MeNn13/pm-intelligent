@@ -43,6 +43,10 @@ public sealed class RepositoryRequestException(HttpStatusCode status, bool rateL
 
 public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitlab)
 {
+    public async Task<Result> VerifyIssueAccessAsync(RepositoryValueObject repository, string token,
+        CancellationToken cancellationToken) =>
+        (await ListAsync(repository, token, "open", 1, cancellationToken)).ToResult();
+
     public Task<Result<RepositoryIssuePage>> ListAsync(RepositoryValueObject repository, string token, string state,
         int page, CancellationToken cancellationToken) =>
         RequestAsync(repository, () => TrackerFor(repository).ListAsync(repository, token, state, page, cancellationToken),
