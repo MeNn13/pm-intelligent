@@ -2,6 +2,7 @@ using FastEndpoints;
 using FluentValidation;
 using PMIntelligent.API.Contracts;
 using PMIntelligent.Application;
+using PMIntelligent.Domain;
 
 namespace PMIntelligent.API.Endpoints;
 
@@ -89,17 +90,19 @@ internal sealed class EditProductIssueValidator : Validator<EditProductIssueInpu
             _ = RuleFor(input => input.Body!.State)
                 .Must(state => state is null || (state.Original is "open" or "closed" && state.Value is "open" or "closed"))
                 .WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
-            _ = RuleFor(input => input.Body!.Labels).Must(ValidSelection).WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
-            _ = RuleFor(input => input.Body!.Assignees).Must(ValidSelection).WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
+            _ = RuleFor(input => input.Body!.Labels).Must(labels => ValidSelection(labels, StringComparer.Ordinal))
+                .WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
+            _ = RuleFor(input => input.Body!.Assignees).Must(assignees => ValidSelection(assignees, StringComparer.OrdinalIgnoreCase))
+                .WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
         });
     }
 
-    private static bool ValidSelection(IssueSelectionChange? selection) =>
-        selection is null || (ValidValues(selection.Original) && ValidValues(selection.Value));
+    private static bool ValidSelection(IssueSelectionChange? selection, StringComparer comparer) =>
+        selection is null || (ValidValues(selection.Original, comparer) && ValidValues(selection.Value, comparer));
 
-    private static bool ValidValues(ICollection<string>? values) =>
+    private static bool ValidValues(ICollection<string>? values, StringComparer comparer) =>
         values is not null && values.All(value => !string.IsNullOrWhiteSpace(value))
-        && values.Distinct(StringComparer.OrdinalIgnoreCase).Count() == values.Count;
+        && values.Distinct(comparer).Count() == values.Count;
 }
 
 internal sealed class EditProductIssueEndpoint : Endpoint<EditProductIssueInput, IResult>
@@ -142,17 +145,22 @@ internal static class ProductIssueHttp
                 LabelsChanged = conflict.LabelsChanged,
                 AssigneesChanged = conflict.AssigneesChanged
             }),
-            CatalogFailure { Kind: CatalogFailureKind.IssueEditingUnavailable } =>
-                EditRejected(IssueEditErrorCode.IssueEditingUnavailable),
-            CatalogFailure { Kind: CatalogFailureKind.TrackerIssueEditRejected } =>
-                EditRejected(IssueEditErrorCode.GithubIssueEditRejected),
+            CatalogFailure { Kind: CatalogFailureKind.InvalidIssueEdit } =>
+                Results.BadRequest(new ProductError { Code = ProductErrorCode.InvalidRequest }),
+            CatalogFailure { Kind: CatalogFailureKind.TrackerIssueEditRejected } failure =>
+                EditRejected(failure.Provider),
             IssueEditUnconfirmed unconfirmed =>
-                EditRejected(IssueEditErrorCode.GithubIssueEditRejected, MapIssue(unconfirmed.Current)),
+                EditRejected(unconfirmed.Provider, MapIssue(unconfirmed.Current)),
             var failure => ProductHttp.Error(failure)
         };
 
-    private static IResult EditRejected(IssueEditErrorCode code, IssueDetail? current = null) =>
-        Results.UnprocessableEntity(new IssueEditError { Code = code, Current = current });
+    private static IResult EditRejected(RepositoryProvider? provider, IssueDetail? current = null) =>
+        Results.UnprocessableEntity(new IssueEditError
+        {
+            Code = IssueEditErrorCode.GithubIssueEditRejected,
+            Provider = provider == RepositoryProvider.GitLab ? IssueEditErrorProvider.Gitlab : null,
+            Current = current
+        });
 
     private static IssueDetail MapIssue(RepositoryIssue issue) => new()
     {

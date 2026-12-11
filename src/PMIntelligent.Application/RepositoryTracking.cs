@@ -12,19 +12,14 @@ public interface IRepositoryIssues
 
     Task<RepositoryIssue?> GetAsync(RepositoryValueObject repository, string token, int number,
         CancellationToken cancellationToken);
-}
-
-public interface IGitHubIssues : IRepositoryIssues
-{
     Task<RepositoryIssueOptions> GetEditOptionsAsync(RepositoryValueObject repository, string token,
         CancellationToken cancellationToken);
 
-    Task<bool> AreEditSelectionsAvailableAsync(RepositoryValueObject repository, string token, IssueEdits changes,
-        CancellationToken cancellationToken);
-
-    Task<RepositoryIssue> EditAsync(RepositoryValueObject repository, string token, int number, IssueEdits changes,
+    Task<Func<Task<RepositoryIssue>>> PrepareEditAsync(RepositoryValueObject repository, string token, int number, IssueEdits changes,
         CancellationToken cancellationToken);
 }
+
+public interface IGitHubIssues : IRepositoryIssues;
 public interface IGitLabIssues : IRepositoryIssues;
 
 public interface IConnectionTokens
@@ -57,20 +52,18 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
         RequestAsync(repository, () => TrackerFor(repository).GetAsync(repository, token, number, cancellationToken),
             IssueOperation.Get, cancellationToken);
 
-    public Task<Result<RepositoryIssueOptions>> GetGitHubEditOptionsAsync(RepositoryValueObject repository, string token,
+    public Task<Result<RepositoryIssueOptions>> GetEditOptionsAsync(RepositoryValueObject repository, string token,
         CancellationToken cancellationToken) =>
-        RequestAsync(repository, () => github.GetEditOptionsAsync(repository, token, cancellationToken),
+        RequestAsync(repository, () => TrackerFor(repository).GetEditOptionsAsync(repository, token, cancellationToken),
             IssueOperation.List, cancellationToken);
 
-    public Task<Result<bool>> AreGitHubEditSelectionsAvailableAsync(RepositoryValueObject repository, string token,
-        IssueEdits changes, CancellationToken cancellationToken) =>
-        RequestAsync(repository, () => github.AreEditSelectionsAvailableAsync(repository, token, changes, cancellationToken),
-            IssueOperation.List, cancellationToken);
+    public Task<Result<Func<Task<RepositoryIssue>>>> PrepareEditAsync(RepositoryValueObject repository, string token,
+        int number, IssueEdits changes, CancellationToken cancellationToken) =>
+        RequestAsync(repository, () => TrackerFor(repository).PrepareEditAsync(repository, token, number, changes, cancellationToken),
+            IssueOperation.PrepareEdit, cancellationToken);
 
-    public Task<Result<RepositoryIssue>> EditGitHubAsync(RepositoryValueObject repository, string token, int number,
-        IssueEdits changes, CancellationToken cancellationToken) =>
-        RequestAsync(repository, () => github.EditAsync(repository, token, number, changes, cancellationToken),
-            IssueOperation.Edit, cancellationToken);
+    public Task<Result<RepositoryIssue>> EditAsync(RepositoryValueObject repository, Func<Task<RepositoryIssue>> write,
+        CancellationToken cancellationToken) => RequestAsync(repository, write, IssueOperation.Edit, cancellationToken);
 
     private IRepositoryIssues TrackerFor(RepositoryValueObject repository) =>
         repository.Provider == RepositoryProvider.GitHub ? github : gitlab;
@@ -89,7 +82,11 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
                 _ when error.RateLimited => CatalogFailureKind.TrackerRateLimited,
                 HttpStatusCode.NotFound or HttpStatusCode.Gone when operation == IssueOperation.Get => CatalogFailureKind.NotFound,
                 HttpStatusCode.Unauthorized => CatalogFailureKind.InvalidTrackerToken,
-                HttpStatusCode.UnprocessableEntity or HttpStatusCode.BadRequest when operation == IssueOperation.Edit
+                HttpStatusCode.UnprocessableEntity when operation is IssueOperation.PrepareEdit or IssueOperation.Edit
+                    => CatalogFailureKind.TrackerIssueEditRejected,
+                HttpStatusCode.BadRequest when operation == IssueOperation.Edit
+                    => CatalogFailureKind.TrackerIssueEditRejected,
+                HttpStatusCode.Forbidden when operation == IssueOperation.Edit && repository.Provider == RepositoryProvider.GitLab
                     => CatalogFailureKind.TrackerIssueEditRejected,
                 HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Gone
                     => CatalogFailureKind.TrackerRepositoryUnavailable,
@@ -108,6 +105,7 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
     {
         List,
         Get,
+        PrepareEdit,
         Edit
     }
 }

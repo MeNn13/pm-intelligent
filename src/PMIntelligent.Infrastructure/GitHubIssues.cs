@@ -38,14 +38,15 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
         return new RepositoryIssueOptions(await labels, await assignees);
     }
 
-    public async Task<bool> AreEditSelectionsAvailableAsync(RepositoryValueObject repository, string token,
-        IssueEdits changes, CancellationToken cancellationToken) =>
-        await AdditionsAvailableAsync(changes.Labels, () => ReadLabelsAsync(repository, token, cancellationToken))
-        && await AdditionsAvailableAsync(changes.Assignees, () => ReadAssigneesAsync(repository, token, cancellationToken));
-
-    public async Task<RepositoryIssue> EditAsync(RepositoryValueObject repository, string token, int number,
+    public async Task<Func<Task<RepositoryIssue>>> PrepareEditAsync(RepositoryValueObject repository, string token, int number,
         IssueEdits changes, CancellationToken cancellationToken)
     {
+        if (!await AdditionsAvailableAsync(changes.Labels, () => ReadLabelsAsync(repository, token, cancellationToken))
+            || !await AdditionsAvailableAsync(changes.Assignees, () => ReadAssigneesAsync(repository, token, cancellationToken)))
+        {
+            throw new RepositoryRequestException(HttpStatusCode.UnprocessableEntity, rateLimited: false);
+        }
+
         var fields = new Dictionary<string, object>(StringComparer.Ordinal);
         AddField(fields, "title", changes.Title?.Value);
         AddField(fields, "body", changes.Description?.Value);
@@ -53,6 +54,12 @@ public sealed class GitHubIssues(HttpClient client) : IGitHubIssues
         AddField(fields, "labels", changes.Labels?.Value);
         AddField(fields, "assignees", changes.Assignees?.Value);
 
+        return () => EditAsync(repository, token, number, fields, cancellationToken);
+    }
+
+    private async Task<RepositoryIssue> EditAsync(RepositoryValueObject repository, string token, int number,
+        Dictionary<string, object> fields, CancellationToken cancellationToken)
+    {
         using var response = await SendAsync(HttpMethod.Patch, repository, token, $"issues/{number}", cancellationToken,
             JsonContent.Create(fields));
         return await ReadIssueAsync(response, repository, cancellationToken) ?? throw new JsonException();

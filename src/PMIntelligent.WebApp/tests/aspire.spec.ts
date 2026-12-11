@@ -212,10 +212,8 @@ test("GitHub issue editor keeps drafts, resolves conflicts and confirms the trac
   await expect(page.getByRole("link", { name: /^#8 / })).toBeVisible();
 });
 
-for (const repositoryUrl of [
-  "https://gitlab.com/pm/platform/cloud",
-  "https://git.company.test:8443/tools/gitlab/pm/platform/company",
-]) {
+const companyGitLab = "https://git.company.test:8443/tools/gitlab/pm/platform/company";
+for (const repositoryUrl of ["https://gitlab.com/pm/platform/cloud", companyGitLab]) {
   test(`employee connects ${repositoryUrl} and opens a closed issue`, async ({ page }) => {
     await registerEmployee(page);
     await page.getByRole("link", { name: "Добавить продукт" }).press("Enter");
@@ -249,3 +247,91 @@ for (const repositoryUrl of [
     await expect(page).toHaveURL(original);
   });
 }
+
+test("company GitLab editor preserves drafts and confirms all five fields in the tracker", async ({
+  page,
+  request,
+}) => {
+  const trackerIssue =
+    "http://127.0.0.1:4174/tools/gitlab/api/v4/projects/pm%2Fplatform%2Fcompany/issues/12";
+  const headers = { "PRIVATE-TOKEN": "fixture-write-token" };
+  const readTracker = async () => {
+    const response = await request.get(trackerIssue, { headers });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  const updateTrackerDescription = async (description: string) => {
+    expect((await request.put(trackerIssue, { headers, data: { description } })).ok()).toBe(true);
+  };
+  await registerEmployee(page);
+  await page.getByRole("link", { name: "Добавить продукт" }).press("Enter");
+  await page.getByLabel("Название продукта").fill("Корпоративный GitLab");
+  await page.getByLabel("URL репозитория").fill(companyGitLab);
+  await page.getByLabel("Токен подключения").fill(headers["PRIVATE-TOKEN"]);
+  await page.getByLabel("Токен подключения").press("Enter");
+  await page.getByRole("radio", { name: "Открытые" }).press("ArrowRight");
+  await page.getByRole("link", { name: /^#12 / }).press("Enter");
+
+  const edit = page.getByRole("button", { name: "Редактировать задачу" });
+  const title = page.getByLabel("Заголовок");
+  const description = page.getByLabel("Описание");
+  const state = (name: string) => page.getByRole("radio", { name, exact: true });
+  const selection = (group: string, name: string) =>
+    page.getByRole("group", { name: group }).getByRole("checkbox", { name, exact: true });
+  const save = page.getByRole("button", { name: "Сохранить", exact: true });
+  const saved = page.getByText("Изменения сохранены в GitLab.");
+
+  await edit.press("Enter");
+  await expect(title).toBeFocused();
+  await expect(selection("Метки", "bug")).toBeChecked();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await title.fill("Отклонённый заголовок");
+  await state("Закрыта").press("ArrowLeft");
+  await selection("Метки", "bug").press("Space");
+  await selection("Метки", "Bug").press("Space");
+  await selection("Исполнители", "alice").press("Space");
+  await selection("Исполнители", "bob").press("Space");
+  await save.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("GitLab не подтвердил все изменения");
+  await expect(title).toHaveValue("Отклонённый заголовок");
+  await expect(state("Открыта")).toBeChecked();
+  await expect(selection("Метки", "Bug")).toBeChecked();
+  await expect(selection("Исполнители", "bob")).toBeChecked();
+  await expect(saved).toHaveCount(0);
+  expect(await readTracker()).toMatchObject({ title: "Согласовать план", state: "closed" });
+
+  await updateTrackerDescription("Обновлено в GitLab.");
+  await title.fill("Уточнить план");
+  await save.press("Enter");
+  await expect(saved).toBeVisible();
+  expect(await readTracker()).toMatchObject({
+    title: "Уточнить план",
+    description: "Обновлено в GitLab.",
+    state: "opened",
+    labels: ["Bug"],
+    assignees: [{ id: 22, username: "bob" }],
+  });
+
+  await edit.press("Enter");
+  await description.fill("Описание из черновика.");
+  await state("Открыта").press("ArrowRight");
+  await selection("Метки", "Bug").press("Space");
+  await selection("Исполнители", "bob").press("Space");
+  await updateTrackerDescription("Параллельная правка GitLab.");
+  await save.press("Enter");
+  await expect(page.getByRole("heading", { name: "Задача изменилась в GitLab" })).toBeFocused();
+  await expect(page.getByText("Параллельная правка GitLab.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Описание из черновика.", { exact: true })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect((await readTracker()).state).toBe("opened");
+  await page.getByRole("radio", { name: "Мой черновик" }).press("Space");
+  await page.getByRole("button", { name: "Сохранить выбранное" }).press("Enter");
+  await expect(saved).toBeVisible();
+  expect(await readTracker()).toMatchObject({
+    title: "Уточнить план",
+    description: "Описание из черновика.",
+    state: "closed",
+    labels: [],
+    assignees: [],
+  });
+});

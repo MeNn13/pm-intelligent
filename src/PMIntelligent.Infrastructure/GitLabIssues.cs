@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using PMIntelligent.Application;
 using PMIntelligent.Domain;
 
@@ -12,31 +14,127 @@ public sealed class GitLabIssues(HttpClient client, GitLabServers servers) : IGi
         CancellationToken cancellationToken)
     {
         string gitlabState = state == "open" ? "opened" : state;
-        using var response = await SendAsync(repository, token,
+        using var response = await SendAsync(HttpMethod.Get, repository, token,
             $"issues?state={gitlabState}&per_page=30&page={page}", cancellationToken);
         var issues = await response.Content.ReadFromJsonAsync<GitLabIssue[]>(cancellationToken) ?? throw new JsonException();
-        bool hasNextPage = (response.Headers.TryGetValues("X-Next-Page", out var pages)
-                && pages.Any(value => int.TryParse(value, out int next) && next > page))
-            || IssuePagination.HasNextLink(response);
         return new RepositoryIssuePage(issues.Select(issue => new RepositoryIssueSummary(issue.Iid, issue.Title)).ToArray(),
-            hasNextPage);
+            HasNextPage(response, page));
     }
 
     public async Task<RepositoryIssue?> GetAsync(RepositoryValueObject repository, string token, int number,
         CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(repository, token, $"issues/{number}", cancellationToken);
+        using var response = await SendAsync(HttpMethod.Get, repository, token, $"issues/{number}", cancellationToken);
+        return await ReadIssueAsync(response, repository, cancellationToken);
+    }
+
+    public async Task<RepositoryIssueOptions> GetEditOptionsAsync(RepositoryValueObject repository, string token,
+        CancellationToken cancellationToken)
+    {
+        var labels = ListOptionsAsync<GitLabLabel>(repository, token, "labels", cancellationToken);
+        var users = ListOptionsAsync<GitLabUser>(repository, token, "users", cancellationToken);
+        await Task.WhenAll(labels, users);
+        return new RepositoryIssueOptions(
+            (await labels).Where(label => !label.Archived).Select(label => label.Name).Distinct(StringComparer.Ordinal).ToArray(),
+            (await users).Where(user => user.IsActive).Select(user => user.Username).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+    }
+
+    public async Task<Func<Task<RepositoryIssue>>> PrepareEditAsync(RepositoryValueObject repository, string token, int number,
+        IssueEdits changes, CancellationToken cancellationToken)
+    {
+        var fields = new GitLabIssueUpdate(changes.Title?.Value, changes.Description?.Value,
+            changes.IsOpen?.Value switch { true => "reopen", false => "close", null => null },
+            changes.Labels is { } labels ? await PrepareLabelsAsync(repository, token, labels, cancellationToken) : null,
+            changes.Assignees is { } assignees ? await ResolveAssigneesAsync(repository, token, assignees, cancellationToken) : null);
+        return () => EditAsync(repository, token, number, fields, cancellationToken);
+    }
+
+    private async Task<RepositoryIssue> EditAsync(RepositoryValueObject repository, string token, int number,
+        GitLabIssueUpdate fields, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Put, repository, token, $"issues/{number}", cancellationToken,
+            JsonContent.Create(fields));
+        return await ReadIssueAsync(response, repository, cancellationToken);
+    }
+
+    private async Task<string> PrepareLabelsAsync(RepositoryValueObject repository, string token,
+        IssueFieldEdit<IReadOnlyList<string>> edit, CancellationToken cancellationToken)
+    {
+        string[] additions = edit.Value.Except(edit.Original, StringComparer.Ordinal).ToArray();
+        if (additions.Length > 0)
+        {
+            var labels = await ListOptionsAsync<GitLabLabel>(repository, token, "labels", cancellationToken);
+            var available = labels.Where(label => !label.Archived).Select(label => label.Name);
+            if (additions.Except(available, StringComparer.Ordinal).Any())
+            {
+                throw new RepositoryRequestException(HttpStatusCode.UnprocessableEntity, rateLimited: false);
+            }
+        }
+        return string.Join(',', edit.Value);
+    }
+
+    private async Task<long[]> ResolveAssigneesAsync(RepositoryValueObject repository, string token,
+        IssueFieldEdit<IReadOnlyList<string>> edit, CancellationToken cancellationToken)
+    {
+        if (edit.Value.Count == 0)
+        {
+            return [];
+        }
+
+        var users = await ListOptionsAsync<GitLabUser>(repository, token, "users", cancellationToken);
+        var original = edit.Original.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ids = users.Where(user => user.IsActive || original.Contains(user.Username))
+            .ToLookup(user => user.Username, user => user.Id, StringComparer.OrdinalIgnoreCase);
+        var selectedIds = new List<long>();
+        foreach (string username in edit.Value)
+        {
+            var matches = ids[username];
+            long id = matches.FirstOrDefault();
+            if (id <= 0 || matches.Any(match => match != id))
+            {
+                throw new RepositoryRequestException(HttpStatusCode.UnprocessableEntity, rateLimited: false);
+            }
+            selectedIds.Add(id);
+        }
+        return selectedIds.ToArray();
+    }
+
+    private async Task<List<T>> ListOptionsAsync<T>(RepositoryValueObject repository, string token, string resource,
+        CancellationToken cancellationToken)
+    {
+        var options = new List<T>();
+        for (int page = 1; ; page++)
+        {
+            using var response = await SendAsync(HttpMethod.Get, repository, token,
+                $"{resource}?per_page=100&page={page}", cancellationToken);
+            var items = await response.Content.ReadFromJsonAsync<T[]>(cancellationToken) ?? throw new JsonException();
+            options.AddRange(items);
+            if (!HasNextPage(response, page))
+            {
+                return options;
+            }
+        }
+    }
+
+    private static bool HasNextPage(HttpResponseMessage response, int page) =>
+        (response.Headers.TryGetValues("X-Next-Page", out var pages)
+            && pages.Any(value => int.TryParse(value, out int next) && next > page))
+        || IssuePagination.HasNextLink(response);
+
+    private static async Task<RepositoryIssue> ReadIssueAsync(HttpResponseMessage response, RepositoryValueObject repository,
+        CancellationToken cancellationToken)
+    {
         var issue = await response.Content.ReadFromJsonAsync<GitLabIssue>(cancellationToken) ?? throw new JsonException();
         return new RepositoryIssue(issue.Iid, issue.Title, issue.Description, issue.State switch
         {
             "opened" => true,
             "closed" => false,
             _ => throw new JsonException()
-        }, $"{repository.Url}/-/issues/{issue.Iid}");
+        }, $"{repository.Url}/-/issues/{issue.Iid}", issue.Labels, issue.Assignees.Select(assignee => assignee.Username).ToArray());
     }
 
-    private async Task<HttpResponseMessage> SendAsync(RepositoryValueObject repository, string token, string path,
-        CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, RepositoryValueObject repository, string token,
+        string path, CancellationToken cancellationToken, HttpContent? content = null)
     {
         if (servers.ResolveProject(repository) is not { } project)
         {
@@ -45,8 +143,12 @@ public sealed class GitLabIssues(HttpClient client, GitLabServers servers) : IGi
 
         string apiPath = $"{project.Server.AbsolutePath}api/v4/projects/{Uri.EscapeDataString(project.Path)}/{path}";
         var url = new Uri(client.BaseAddress ?? project.Server, apiPath);
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using var request = new HttpRequestMessage(method, url) { Content = content };
         request.Headers.Add("PRIVATE-TOKEN", token);
+        if (method == HttpMethod.Get)
+        {
+            request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
+        }
         var response = await client.SendAsync(request, cancellationToken);
         if (response.IsSuccessStatusCode)
         {
@@ -66,5 +168,21 @@ public sealed class GitLabIssues(HttpClient client, GitLabServers servers) : IGi
         public required string Title { get; init; }
         public required string State { get; init; }
         public string? Description { get; init; }
+        public string[] Labels { get; init; } = [];
+        public GitLabAssignee[] Assignees { get; init; } = [];
     }
+
+    private sealed record GitLabAssignee(string Username);
+    private sealed record GitLabLabel(string Name, bool Archived);
+    private sealed record GitLabUser(long Id, string Username, string State)
+    {
+        public bool IsActive => State == "active";
+    }
+
+    private sealed record GitLabIssueUpdate(
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonPropertyName("state_event")] string? StateEvent,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Labels,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonPropertyName("assignee_ids")] long[]? AssigneeIds);
 }

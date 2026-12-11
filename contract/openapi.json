@@ -542,7 +542,7 @@
     "/api/products/{id}/issues/edit-options": {
       "get": {
         "operationId": "getIssueEditOptions",
-        "summary": "Read GitHub issue edit options",
+        "summary": "Read issue edit options",
         "description": "Returns available labels and assignable users to product editors and administrators.",
         "parameters": [
           {
@@ -692,8 +692,8 @@
       },
       "patch": {
         "operationId": "editIssue",
-        "summary": "Edit a GitHub issue",
-        "description": "Requires the product editor role. Checks the original values of edited fields against GitHub before writing. A conflict leaves all fields unwritten. Returns the issue confirmed by GitHub.",
+        "summary": "Edit a repository issue",
+        "description": "Requires the product editor role. Checks the original values of edited fields against the tracker before writing. A conflict detected by this check leaves all fields unwritten. Returns the issue confirmed by the tracker.",
         "parameters": [
           {
             "name": "id",
@@ -960,7 +960,7 @@
             "description": "A replacement for the issue's assignee logins."
           }
         },
-        "description": "Edits to a GitHub issue. Omit fields that the employee did not edit."
+        "description": "Edits to a GitHub or GitLab issue. Omit fields that the employee did not edit."
       },
       "HealthResponse": {
         "type": "object",
@@ -1007,14 +1007,14 @@
             "items": {
               "type": "string"
             },
-            "description": "GitHub labels currently attached to the issue, by name."
+            "description": "Labels currently attached to the issue, by name."
           },
           "assignees": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "GitHub assignees currently attached to the issue, by login."
+            "description": "Assignees currently attached to the issue, by tracker login."
           }
         },
         "allOf": [
@@ -1046,7 +1046,7 @@
                 "$ref": "#/components/schemas/IssueDetail"
               }
             ],
-            "description": "Fresh issue from GitHub."
+            "description": "Fresh issue from the tracker."
           },
           "titleChanged": {
             "type": "boolean",
@@ -1069,7 +1069,7 @@
             "description": "Whether the edited assignees no longer match their original values."
           }
         },
-        "description": "GitHub changed at least one of the edited fields since it was read."
+        "description": "The tracker changed at least one of the edited fields since it was read."
       },
       "IssueEditError": {
         "type": "object",
@@ -1085,16 +1085,23 @@
             ],
             "description": "Reason the edit was rejected."
           },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "gitlab"
+            ],
+            "description": "Set to gitlab when the connected tracker is GitLab."
+          },
           "current": {
             "allOf": [
               {
                 "$ref": "#/components/schemas/IssueDetail"
               }
             ],
-            "description": "Issue returned by GitHub when it accepted the request but did not apply every change."
+            "description": "Issue returned by the tracker when it accepted the request but did not apply every change."
           }
         },
-        "description": "An issue edit that the connection or GitHub could not accept."
+        "description": "An issue edit that the connection or tracker could not accept."
       },
       "IssueEditErrorCode": {
         "type": "string",
@@ -1102,7 +1109,7 @@
           "issueEditingUnavailable",
           "githubIssueEditRejected"
         ],
-        "description": "Stable rejection codes for editing GitHub issues."
+        "description": "Stable rejection codes for editing repository issues."
       },
       "IssueEditOptions": {
         "type": "object",
@@ -1126,7 +1133,7 @@
             "description": "User logins assignable in the repository."
           }
         },
-        "description": "Available choices for editing a GitHub issue in the connected repository."
+        "description": "Available choices for editing an issue in the connected GitHub or GitLab repository."
       },
       "IssuePage": {
         "type": "object",
@@ -1161,7 +1168,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Values originally read from GitHub."
+            "description": "Values originally read from the tracker."
           },
           "value": {
             "type": "array",
@@ -1171,7 +1178,7 @@
             "description": "Desired values. An empty array clears the field."
           }
         },
-        "description": "The original and requested set of label names or GitHub logins. Order is ignored."
+        "description": "The original and requested set of label names or tracker logins. Order is ignored. GitLab label names are case-sensitive."
       },
       "IssueState": {
         "type": "string",
@@ -1191,7 +1198,7 @@
           "original": {
             "type": "string",
             "pattern": "^(open|closed)$",
-            "description": "Lifecycle state originally read from GitHub."
+            "description": "Lifecycle state originally read from the tracker."
           },
           "value": {
             "type": "string",
@@ -1229,7 +1236,7 @@
         "properties": {
           "original": {
             "type": "string",
-            "description": "Value originally read from GitHub. An absent description is represented as an empty string."
+            "description": "Value originally read from the tracker. An absent description is represented as an empty string."
           },
           "value": {
             "type": "string",

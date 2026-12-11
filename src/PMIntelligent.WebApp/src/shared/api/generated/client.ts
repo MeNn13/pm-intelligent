@@ -42,7 +42,7 @@ export interface CreateProductRequest {
  * The original and requested values of an edited issue field.
  */
 export interface IssueTextChange {
-  /** Value originally read from GitHub. An absent description is represented as an empty string. */
+  /** Value originally read from the tracker. An absent description is represented as an empty string. */
   original: string;
   /** Draft value. An empty description clears it. */
   value: string;
@@ -53,7 +53,7 @@ export interface IssueTextChange {
  */
 export interface IssueStateChange {
   /**
-   * Lifecycle state originally read from GitHub.
+   * Lifecycle state originally read from the tracker.
    * @pattern ^(open|closed)$
    */
   original: string;
@@ -65,17 +65,17 @@ export interface IssueStateChange {
 }
 
 /**
- * The original and requested set of label names or GitHub logins. Order is ignored.
+ * The original and requested set of label names or tracker logins. Order is ignored. GitLab label names are case-sensitive.
  */
 export interface IssueSelectionChange {
-  /** Values originally read from GitHub. */
+  /** Values originally read from the tracker. */
   original: string[];
   /** Desired values. An empty array clears the field. */
   value: string[];
 }
 
 /**
- * Edits to a GitHub issue. Omit fields that the employee did not edit.
+ * Edits to a GitHub or GitLab issue. Omit fields that the employee did not edit.
  */
 export interface EditIssueRequest {
   /** A title change. The new title must contain non-whitespace text. */
@@ -128,9 +128,9 @@ export type IssueDetail = IssueSummary & {
   description?: string;
   /** Original issue URL in the connected tracker. */
   url: string;
-  /** GitHub labels currently attached to the issue, by name. */
+  /** Labels currently attached to the issue, by name. */
   labels?: string[];
-  /** GitHub assignees currently attached to the issue, by login. */
+  /** Assignees currently attached to the issue, by tracker login. */
   assignees?: string[];
 };
 
@@ -145,12 +145,12 @@ export const IssueEditConflictCode = {
 } as const;
 
 /**
- * GitHub changed at least one of the edited fields since it was read.
+ * The tracker changed at least one of the edited fields since it was read.
  */
 export interface IssueEditConflict {
   /** Stable conflict identifier. */
   code: IssueEditConflictCode;
-  /** Fresh issue from GitHub. */
+  /** Fresh issue from the tracker. */
   current: IssueDetail;
   /** Whether the edited title no longer matches its original value. */
   titleChanged: boolean;
@@ -165,7 +165,17 @@ export interface IssueEditConflict {
 }
 
 /**
- * Stable rejection codes for editing GitHub issues.
+ * Set to gitlab when the connected tracker is GitLab.
+ */
+export type IssueEditErrorProvider =
+  (typeof IssueEditErrorProvider)[keyof typeof IssueEditErrorProvider];
+
+export const IssueEditErrorProvider = {
+  gitlab: "gitlab",
+} as const;
+
+/**
+ * Stable rejection codes for editing repository issues.
  */
 export type IssueEditErrorCode = (typeof IssueEditErrorCode)[keyof typeof IssueEditErrorCode];
 
@@ -175,17 +185,19 @@ export const IssueEditErrorCode = {
 } as const;
 
 /**
- * An issue edit that the connection or GitHub could not accept.
+ * An issue edit that the connection or tracker could not accept.
  */
 export interface IssueEditError {
   /** Reason the edit was rejected. */
   code: IssueEditErrorCode;
-  /** Issue returned by GitHub when it accepted the request but did not apply every change. */
+  /** Set to gitlab when the connected tracker is GitLab. */
+  provider?: IssueEditErrorProvider;
+  /** Issue returned by the tracker when it accepted the request but did not apply every change. */
   current?: IssueDetail;
 }
 
 /**
- * Available choices for editing a GitHub issue in the connected repository.
+ * Available choices for editing an issue in the connected GitHub or GitLab repository.
  */
 export interface IssueEditOptions {
   /** Label names available in the repository. */
@@ -950,7 +962,7 @@ export const getGetIssueEditOptionsUrl = (id: string) => {
 
 /**
  * Returns available labels and assignable users to product editors and administrators.
- * @summary Read GitHub issue edit options
+ * @summary Read issue edit options
  */
 export const getIssueEditOptions = async (
   id: string,
@@ -1098,8 +1110,8 @@ export const getEditIssueUrl = (id: string, number: number) => {
 };
 
 /**
- * Requires the product editor role. Checks the original values of edited fields against GitHub before writing. A conflict leaves all fields unwritten. Returns the issue confirmed by GitHub.
- * @summary Edit a GitHub issue
+ * Requires the product editor role. Checks the original values of edited fields against the tracker before writing. A conflict detected by this check leaves all fields unwritten. Returns the issue confirmed by the tracker.
+ * @summary Edit a repository issue
  */
 export const editIssue = async (
   id: string,

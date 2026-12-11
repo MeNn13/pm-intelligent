@@ -102,9 +102,9 @@ model IssueDetail extends IssueSummary {
   description?: string;
   @doc("Original issue URL in the connected tracker.")
   url: string;
-  @doc("GitHub labels currently attached to the issue, by name.")
+  @doc("Labels currently attached to the issue, by name.")
   labels?: string[];
-  @doc("GitHub assignees currently attached to the issue, by login.")
+  @doc("Assignees currently attached to the issue, by tracker login.")
   assignees?: string[];
 }
 
@@ -275,7 +275,7 @@ op getIssue(
 
 @doc("The original and requested values of an edited issue field.")
 model IssueTextChange {
-  @doc("Value originally read from GitHub. An absent description is represented as an empty string.")
+  @doc("Value originally read from the tracker. An absent description is represented as an empty string.")
   original: string;
   @doc("Draft value. An empty description clears it.")
   value: string;
@@ -283,7 +283,7 @@ model IssueTextChange {
 
 @doc("The original and requested lifecycle state.")
 model IssueStateChange {
-  @doc("Lifecycle state originally read from GitHub.")
+  @doc("Lifecycle state originally read from the tracker.")
   @pattern("^(open|closed)$")
   original: string;
   @doc("Desired lifecycle state.")
@@ -291,15 +291,15 @@ model IssueStateChange {
   value: string;
 }
 
-@doc("The original and requested set of label names or GitHub logins. Order is ignored.")
+@doc("The original and requested set of label names or tracker logins. Order is ignored. GitLab label names are case-sensitive.")
 model IssueSelectionChange {
-  @doc("Values originally read from GitHub.")
+  @doc("Values originally read from the tracker.")
   original: string[];
   @doc("Desired values. An empty array clears the field.")
   value: string[];
 }
 
-@doc("Edits to a GitHub issue. Omit fields that the employee did not edit.")
+@doc("Edits to a GitHub or GitLab issue. Omit fields that the employee did not edit.")
 model EditIssueRequest {
   @doc("A title change. The new title must contain non-whitespace text.")
   title?: IssueTextChange;
@@ -313,11 +313,11 @@ model EditIssueRequest {
   assignees?: IssueSelectionChange;
 }
 
-@doc("GitHub changed at least one of the edited fields since it was read.")
+@doc("The tracker changed at least one of the edited fields since it was read.")
 model IssueEditConflict {
   @doc("Stable conflict identifier.")
   code: "issueEditConflict";
-  @doc("Fresh issue from GitHub.")
+  @doc("Fresh issue from the tracker.")
   current: IssueDetail;
   @doc("Whether the edited title no longer matches its original value.")
   titleChanged: boolean;
@@ -331,21 +331,24 @@ model IssueEditConflict {
   assigneesChanged?: boolean;
 }
 
-@doc("Stable rejection codes for editing GitHub issues.")
+@doc("Stable rejection codes for editing repository issues.")
 enum IssueEditErrorCode {
   issueEditingUnavailable,
+  @doc("Legacy code for edits rejected by either GitHub or GitLab.")
   githubIssueEditRejected,
 }
 
-@doc("An issue edit that the connection or GitHub could not accept.")
+@doc("An issue edit that the connection or tracker could not accept.")
 model IssueEditError {
   @doc("Reason the edit was rejected.")
   code: IssueEditErrorCode;
-  @doc("Issue returned by GitHub when it accepted the request but did not apply every change.")
+  @doc("Set to gitlab when the connected tracker is GitLab.")
+  provider?: "gitlab";
+  @doc("Issue returned by the tracker when it accepted the request but did not apply every change.")
   current?: IssueDetail;
 }
 
-@doc("Available choices for editing a GitHub issue in the connected repository.")
+@doc("Available choices for editing an issue in the connected GitHub or GitLab repository.")
 model IssueEditOptions {
   @doc("Label names available in the repository.")
   labels: string[];
@@ -354,7 +357,7 @@ model IssueEditOptions {
 }
 
 @tag("Catalog")
-@summary("Read GitHub issue edit options")
+@summary("Read issue edit options")
 @doc("Returns available labels and assignable users to product editors and administrators.")
 @useAuth(EmployeeSession)
 @route("/api/products/{id}/issues/edit-options")
@@ -367,8 +370,8 @@ op getIssueEditOptions(
   | { @statusCode statusCode: 502; @body error: ProductError; };
 
 @tag("Catalog")
-@summary("Edit a GitHub issue")
-@doc("Requires the product editor role. Checks the original values of edited fields against GitHub before writing. A conflict leaves all fields unwritten. Returns the issue confirmed by GitHub.")
+@summary("Edit a repository issue")
+@doc("Requires the product editor role. Checks the original values of edited fields against the tracker before writing. A conflict detected by this check leaves all fields unwritten. Returns the issue confirmed by the tracker.")
 @useAuth(EmployeeSession)
 @route("/api/products/{id}/issues/{number}")
 @patch
