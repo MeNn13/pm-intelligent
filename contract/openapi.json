@@ -443,6 +443,107 @@
         ]
       }
     },
+    "/api/products/{id}/connection": {
+      "put": {
+        "operationId": "replaceConnectionToken",
+        "summary": "Replace a product's connection token",
+        "description": "Requires the product admin role. Validates the new token against the connected repository before saving it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Product identifier.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "There is no content to send for this request, but the headers may be useful."
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          },
+          "403": {
+            "description": "Access is forbidden."
+          },
+          "404": {
+            "description": "The server cannot find the requested resource."
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceConnectionTokenRequest"
+              }
+            }
+          },
+          "description": "Replacement connection token."
+        },
+        "security": [
+          {
+            "EmployeeSession": []
+          }
+        ]
+      }
+    },
     "/api/products/{id}/issues": {
       "get": {
         "operationId": "listIssues",
@@ -1404,6 +1505,21 @@
           "admin"
         ],
         "description": "Product roles, in order of increasing permissions. Readers can view issues, editors can also edit them, and admins can also manage access and the connection."
+      },
+      "ReplaceConnectionTokenRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "New token with permission to read issues in the connected repository."
+          }
+        },
+        "description": "Replacement credentials for the existing repository connection."
       },
       "SetProductRoleRequest": {
         "type": "object",

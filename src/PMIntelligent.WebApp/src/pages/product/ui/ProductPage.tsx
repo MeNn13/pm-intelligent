@@ -22,6 +22,7 @@ import {
 } from "../../../shared/api";
 import { productErrorMessage } from "../../../entities/product";
 import ProductAccess from "./ProductAccess";
+import ConnectionSettings from "./ConnectionSettings";
 import IssueEditor from "./IssueEditor";
 import "./styles.css";
 
@@ -165,7 +166,7 @@ function ProductDetails({
         </Sidebar>
         <div className="product-content">
           {view.type === "connection" ? (
-            <Connection repositoryUrl={product.repositoryUrl} />
+            <ConnectionSettings {...product} />
           ) : view.type === "access" ? (
             <>
               <h3>Доступ</h3>
@@ -196,19 +197,6 @@ function ProductDetails({
         </div>
       </SidebarProvider>
     </section>
-  );
-}
-
-function Connection({ repositoryUrl }: { repositoryUrl?: string }) {
-  return (
-    <>
-      <h3>Подключение</h3>
-      {repositoryUrl ? (
-        <a href={repositoryUrl}>{repositoryUrl}</a>
-      ) : (
-        <p>К этому продукту ещё не подключён репозиторий.</p>
-      )}
-    </>
   );
 }
 

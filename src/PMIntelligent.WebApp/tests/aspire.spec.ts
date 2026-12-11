@@ -213,6 +213,50 @@ test("GitHub issue editor keeps drafts, resolves conflicts and confirms the trac
 });
 
 const companyGitLab = "https://git.company.test:8443/tools/gitlab/pm/platform/company";
+for (const [tracker, repository, issue] of [
+  ["GitHub", "https://github.com/MeNn13/pm-intelligent", /^#7 /],
+  ["GitLab", companyGitLab, /^#10 /],
+] as const) {
+  test(`admin restores ${tracker} issues after the connection token expires`, async ({
+    page,
+    request,
+  }) => {
+    await registerEmployee(page);
+    const oldToken = `fixture-rotation-${randomUUID()}`;
+    await page.getByRole("link", { name: "Добавить продукт" }).press("Enter");
+    await page.getByLabel("Название продукта").fill(`${tracker} с заменой токена`);
+    await page.getByLabel("URL репозитория").fill(repository);
+    await page.getByLabel("Токен подключения").fill(oldToken);
+    await page.getByLabel("Токен подключения").press("Enter");
+    await expect(page.getByRole("link", { name: issue })).toBeVisible();
+    const issuesUrl = page.url();
+
+    const expiry = await request.post("http://127.0.0.1:4174/fixture/expire-token", {
+      headers: { Authorization: `Bearer ${oldToken}` },
+    });
+    expect(expiry.status()).toBe(204);
+    await page.reload();
+    await expect(page.getByRole("alert")).toContainText(`${tracker} отклонил токен`);
+    await page.getByRole("link", { name: "Подключение" }).press("Enter");
+    await expect(page.getByRole("link", { name: repository })).toBeVisible();
+    const replacement = page.getByLabel("Новый токен подключения");
+    await expect(replacement).toHaveAttribute("type", "password");
+    await replacement.fill("invalid-fixture-token");
+    await replacement.press("Enter");
+    await expect(page.getByRole("alert")).toContainText(`${tracker} отклонил токен`);
+    await expect(replacement).toHaveValue("");
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+    await replacement.fill("fixture-write-token");
+    await replacement.press("Enter");
+    await expect(page.getByRole("status")).toHaveText("Токен подключения обновлён.");
+    await expect(replacement).toHaveValue("");
+    await page.getByRole("link", { name: "Задачи", exact: true }).press("Enter");
+    await expect(page).toHaveURL(issuesUrl);
+    await expect(page.getByRole("link", { name: issue })).toBeVisible();
+  });
+}
+
 for (const repositoryUrl of ["https://gitlab.com/pm/platform/cloud", companyGitLab]) {
   test(`employee connects ${repositoryUrl} and opens a closed issue`, async ({ page }) => {
     await registerEmployee(page);

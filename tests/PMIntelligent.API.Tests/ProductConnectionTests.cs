@@ -19,6 +19,76 @@ namespace PMIntelligent.API.Tests;
 public sealed class ProductConnectionTests
 {
     [Fact]
+    public async Task AdminCanRestoreIssueAccessWithAValidatedReplacementToken()
+    {
+        const string replacement = "replacement-fixture-token";
+        const string rejected = "invalid-fixture-token";
+        const string originalToken = "valid-fixture-token";
+        await using var postgres = new PostgreSqlBuilder("postgres:18.3")
+            .WithLabel("io.pm-intelligent.project", "pm-intelligent").Build();
+        await postgres.StartAsync();
+        using var original = new WebApplicationFactory<Program>();
+        var github = new GitHubFixture();
+        using var application = ConfigureApplication(original, postgres, github);
+        await using var scope = application.Services.CreateAsyncScope();
+        var identity = scope.ServiceProvider.GetRequiredService<ResolveEmployeeIdentity>();
+        var adminId = await identity.ExecuteAsync("test", "admin", CancellationToken.None);
+        var colleagueId = await identity.ExecuteAsync("test", "colleague", CancellationToken.None);
+        using var admin = CreateClient(application, adminId);
+        using var colleague = CreateClient(application, colleagueId);
+        string product = await CreateProductAsync(admin, "Planning");
+        string productUrl = $"/api/products/{product}";
+        string connectionUrl = $"{productUrl}/connection";
+        var before = (await admin.GetFromJsonAsync<ProductConnection>(productUrl))!;
+
+        using var hidden = await colleague.PutAsJsonAsync(connectionUrl, new { token = replacement });
+        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        foreach (string role in new[] { "reader", "editor" })
+        {
+            using var granted = await SetRoleAsync(admin, product, colleagueId, role);
+            Assert.Equal(HttpStatusCode.NoContent, granted.StatusCode);
+            using var forbidden = await colleague.PutAsJsonAsync(connectionUrl, new { token = replacement });
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        }
+
+        using var invalid = await admin.PutAsJsonAsync(connectionUrl, new { token = " " });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal(ProductErrorCode.InvalidToken, (await invalid.Content.ReadFromJsonAsync<ProductError>())!.Code);
+
+        using var refused = await admin.PutAsJsonAsync(connectionUrl, new { token = rejected });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Equal(ProductErrorCode.GithubInvalidToken, (await refused.Content.ReadFromJsonAsync<ProductError>())!.Code);
+        Assert.DoesNotContain(rejected, await refused.Content.ReadAsStringAsync());
+        Assert.Equal(7, Assert.Single((await colleague.GetFromJsonAsync<IssuePage>($"{productUrl}/issues"))!.Issues).Number);
+
+        github.AcceptedToken = replacement;
+        using var expired = await colleague.GetAsync($"{productUrl}/issues");
+        Assert.Equal(HttpStatusCode.BadGateway, expired.StatusCode);
+        Assert.Equal(ProductErrorCode.GithubInvalidToken, (await expired.Content.ReadFromJsonAsync<ProductError>())!.Code);
+        Assert.DoesNotContain(originalToken, await expired.Content.ReadAsStringAsync());
+        using var rotated = await admin.PutAsJsonAsync(connectionUrl, new { token = replacement });
+        Assert.Equal(HttpStatusCode.NoContent, rotated.StatusCode);
+        Assert.Empty(await rotated.Content.ReadAsStringAsync());
+        Assert.Equal(7, Assert.Single((await colleague.GetFromJsonAsync<IssuePage>($"{productUrl}/issues"))!.Issues).Number);
+
+        string metadata = await admin.GetStringAsync(productUrl);
+        Assert.DoesNotContain(originalToken, metadata);
+        Assert.DoesNotContain(replacement, metadata);
+        var after = (await admin.GetFromJsonAsync<ProductConnection>(productUrl))!;
+        Assert.Equal(before.RepositoryUrl, after.RepositoryUrl);
+        Assert.Equal(before.Role, after.Role);
+        Assert.Equal(ProductRole.Editor, (await colleague.GetFromJsonAsync<ProductConnection>(productUrl))!.Role);
+
+        await using var database = new NpgsqlConnection(postgres.GetConnectionString());
+        await database.OpenAsync();
+        await using var stored = new NpgsqlCommand("SELECT protected_token FROM repository_connections WHERE product_id = $1", database);
+        _ = stored.Parameters.AddWithValue(Guid.Parse(product));
+        string ciphertext = Assert.IsType<string>(await stored.ExecuteScalarAsync());
+        Assert.DoesNotContain(originalToken, ciphertext);
+        Assert.DoesNotContain(replacement, ciphertext);
+    }
+
+    [Fact]
     public async Task GitHubIssueStateLabelsAndAssigneesUseEditorPermissionsAndFieldConflicts()
     {
         await using var postgres = new PostgreSqlBuilder("postgres:18.3")
@@ -661,6 +731,7 @@ public sealed class ProductConnectionTests
 
     private sealed class GitHubFixture : HttpMessageHandler
     {
+        public string AcceptedToken { get; set; } = "valid-fixture-token";
         public string Title { get; private set; } = "Release";
         public string Description { get; set; } = "Confirm release date";
         public string State { get; set; } = "closed";
@@ -685,7 +756,7 @@ public sealed class ProductConnectionTests
             {
                 Assert.True(request.Headers.CacheControl?.NoCache);
             }
-            if (request.Headers.Authorization?.Parameter != "valid-fixture-token")
+            if (request.Headers.Authorization?.Parameter != AcceptedToken)
             {
                 return new HttpResponseMessage(HttpStatusCode.Unauthorized)
                 {

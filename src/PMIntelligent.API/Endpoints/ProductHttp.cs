@@ -10,6 +10,10 @@ internal static class ProductHttp
 {
     public static Guid EmployeeId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
+    public static bool IsValidConnectionToken(string? token) =>
+        token?.Trim() is { Length: > 0 and <= 512 } value
+        && value.All(character => character is >= '!' and <= '~');
+
     public static ProductConnection MapProduct(ProductAggregate product, Guid employeeId) => new()
     {
         Id = product.Id.ToString(),

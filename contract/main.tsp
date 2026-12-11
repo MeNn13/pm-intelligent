@@ -154,6 +154,28 @@ op createProduct(@doc("Product and tracker connection to create.") @body input: 
 @get
 op getProduct(@doc("Product identifier.") @path id: string): ProductConnection | UnauthorizedResponse | NotFoundResponse;
 
+@doc("Replacement credentials for the existing repository connection.")
+model ReplaceConnectionTokenRequest {
+  @doc("New token with permission to read issues in the connected repository.")
+  @minLength(1) @maxLength(512) token: string;
+}
+
+@tag("Catalog")
+@summary("Replace a product's connection token")
+@doc("Requires the product admin role. Validates the new token against the connected repository before saving it.")
+@useAuth(EmployeeSession)
+@route("/api/products/{id}/connection")
+@put
+op replaceConnectionToken(
+  @doc("Product identifier.") @path id: string,
+  @doc("Replacement connection token.") @body input: ReplaceConnectionTokenRequest,
+): NoContentResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  | { @statusCode statusCode: 400; @body error: ProductError; }
+  | { @statusCode statusCode: 409; @body error: ProductError; }
+  | { @statusCode statusCode: 415; @body error: ProductError; }
+  | { @statusCode statusCode: 422; @body error: ProductError; }
+  | { @statusCode statusCode: 502; @body error: ProductError; };
+
 @doc("Product roles, in order of increasing permissions. Readers can view issues, editors can also edit them, and admins can also manage access and the connection.")
 enum ProductRole {
   reader,

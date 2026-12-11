@@ -29,6 +29,7 @@ if (builder.Configuration["Catalog:KeyRingPath"] is { Length: > 0 } keyRingPath)
 }
 builder.Services.AddSingleton<IConnectionTokens, ConnectionTokens>();
 builder.Services.AddScoped<ConnectProduct>();
+builder.Services.AddScoped<ReplaceConnectionToken>();
 builder.Services.AddScoped<ProductIssues>();
 builder.Services.AddScoped<RepositoryTracking>();
 builder.Services.AddScoped<ManageProductAccess>();

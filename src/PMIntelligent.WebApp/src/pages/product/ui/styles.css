@@ -38,9 +38,15 @@
   gap: 0.5rem;
 }
 
-.access-form {
+.access-form,
+.connection-form {
   display: grid;
   gap: 0.5rem;
+}
+
+.connection-form {
+  max-inline-size: 30rem;
+  justify-items: start;
 }
 
 .access-controls {
