@@ -102,6 +102,10 @@ model IssueDetail extends IssueSummary {
   description?: string;
   @doc("Original issue URL in the connected tracker.")
   url: string;
+  @doc("GitHub labels currently attached to the issue, by name.")
+  labels?: string[];
+  @doc("GitHub assignees currently attached to the issue, by login.")
+  assignees?: string[];
 }
 
 @doc("An application error with a stable identifier for display.")
@@ -277,12 +281,34 @@ model IssueTextChange {
   value: string;
 }
 
+@doc("The original and requested lifecycle state.")
+model IssueStateChange {
+  @doc("Lifecycle state originally read from GitHub.")
+  original: IssueState;
+  @doc("Desired lifecycle state.")
+  value: IssueState;
+}
+
+@doc("The original and requested set of label names or GitHub logins. Order is ignored.")
+model IssueSelectionChange {
+  @doc("Values originally read from GitHub.")
+  original: string[];
+  @doc("Desired values. An empty array clears the field.")
+  value: string[];
+}
+
 @doc("Edits to a GitHub issue. Omit fields that the employee did not edit.")
 model EditIssueRequest {
   @doc("A title change. The new title must contain non-whitespace text.")
   title?: IssueTextChange;
   @doc("A description change.")
   description?: IssueTextChange;
+  @doc("A lifecycle state change.")
+  state?: IssueStateChange;
+  @doc("A replacement for the issue's label names.")
+  labels?: IssueSelectionChange;
+  @doc("A replacement for the issue's assignee logins.")
+  assignees?: IssueSelectionChange;
 }
 
 @doc("GitHub changed at least one of the edited fields since it was read.")
@@ -295,9 +321,15 @@ model IssueEditConflict {
   titleChanged: boolean;
   @doc("Whether the edited description no longer matches its original value.")
   descriptionChanged: boolean;
+  @doc("Whether the edited state no longer matches its original value.")
+  stateChanged?: boolean;
+  @doc("Whether the edited labels no longer match their original values.")
+  labelsChanged?: boolean;
+  @doc("Whether the edited assignees no longer match their original values.")
+  assigneesChanged?: boolean;
 }
 
-@doc("Stable rejection codes for editing issue text.")
+@doc("Stable rejection codes for editing GitHub issues.")
 enum IssueEditErrorCode {
   issueEditingUnavailable,
   githubIssueEditRejected,
@@ -308,6 +340,27 @@ model IssueEditError {
   @doc("Reason the edit was rejected.")
   code: IssueEditErrorCode;
 }
+
+@doc("Available choices for editing a GitHub issue in the connected repository.")
+model IssueEditOptions {
+  @doc("Label names available in the repository.")
+  labels: string[];
+  @doc("User logins assignable in the repository.")
+  assignees: string[];
+}
+
+@tag("Catalog")
+@summary("Read GitHub issue edit options")
+@doc("Returns available labels and assignable users to product editors and administrators.")
+@useAuth(EmployeeSession)
+@route("/api/products/{id}/issues/edit-options")
+@get
+op getIssueEditOptions(
+  @doc("Product identifier.") @path id: string,
+): IssueEditOptions | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+  | { @statusCode statusCode: 409; @body error: ProductError; }
+  | { @statusCode statusCode: 422; @body error: IssueEditError; }
+  | { @statusCode statusCode: 502; @body error: ProductError; };
 
 @tag("Catalog")
 @summary("Edit a GitHub issue")

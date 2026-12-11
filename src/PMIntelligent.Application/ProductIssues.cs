@@ -5,16 +5,29 @@ using PMIntelligent.Domain;
 
 namespace PMIntelligent.Application;
 
-public sealed record IssueTextEdit(string Original, string Value)
+public sealed record IssueFieldEdit<T>(T Original, T Value)
 {
-    public bool HasChanged => Original != Value;
+    public IssueFieldEdit<T>? IfChanged(Func<T, T, bool> equal) => equal(Original, Value) ? null : this;
+    public bool ConflictsWith(T current, Func<T, T, bool> equal) => !equal(Original, current);
 }
 
-public sealed class IssueTextConflict(RepositoryIssue current, bool titleChanged, bool descriptionChanged) : Error("Issue edit conflict")
+public sealed record IssueEdits(IssueFieldEdit<string>? Title, IssueFieldEdit<string>? Description,
+    IssueFieldEdit<bool>? IsOpen, IssueFieldEdit<IReadOnlyList<string>>? Labels, IssueFieldEdit<IReadOnlyList<string>>? Assignees)
+{
+    public static bool SameSelection(IReadOnlyList<string> left, IReadOnlyList<string> right) =>
+        left.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(right);
+}
+
+public sealed class RepositoryIssueConflict(RepositoryIssue current, bool titleChanged, bool descriptionChanged,
+    bool stateChanged, bool labelsChanged, bool assigneesChanged) : Error("Issue edit conflict")
 {
     public RepositoryIssue Current { get; } = current;
     public bool TitleChanged { get; } = titleChanged;
     public bool DescriptionChanged { get; } = descriptionChanged;
+    public bool StateChanged { get; } = stateChanged;
+    public bool LabelsChanged { get; } = labelsChanged;
+    public bool AssigneesChanged { get; } = assigneesChanged;
+    public bool HasChanges => TitleChanged || DescriptionChanged || StateChanged || LabelsChanged || AssigneesChanged;
 }
 
 public interface IIssueEditTransaction
@@ -36,8 +49,16 @@ public sealed class ProductIssues(IReadRepositoryBase<ProductAggregate> products
         WithConnectionAsync(productId, employeeId, (repository, token) =>
             GetIssueAsync(repository, token, number, cancellationToken), cancellationToken);
 
+    public Task<Result<RepositoryIssueOptions>> GetEditOptionsAsync(Guid productId, Guid employeeId,
+        CancellationToken cancellationToken) =>
+        WithConnectionAsync(productId, employeeId, (repository, token) =>
+            repository.Provider == RepositoryProvider.GitHub
+                ? tracking.GetGitHubEditOptionsAsync(repository, token, cancellationToken)
+                : Task.FromResult(Result.Fail<RepositoryIssueOptions>(new CatalogFailure(CatalogFailureKind.IssueEditingUnavailable))),
+            cancellationToken, ProductRole.Editor);
+
     public async Task<Result<RepositoryIssue>> EditAsync(Guid productId, Guid employeeId, int number,
-        IssueTextEdit? title, IssueTextEdit? description, CancellationToken cancellationToken)
+        IssueEdits edits, CancellationToken cancellationToken)
     {
         var connection = await GetConnectionAsync(productId, employeeId, ProductRole.Editor, cancellationToken);
         if (connection.IsFailed)
@@ -54,12 +75,12 @@ public sealed class ProductIssues(IReadRepositoryBase<ProductAggregate> products
         // Check the caller and load the token again after waiting for another edit.
         return await issueEdits.ExecuteAsync(repository, number, () =>
             WithConnectionAsync(productId, employeeId, (currentRepository, token) =>
-                EditGitHubAsync(currentRepository, token, number, title, description, cancellationToken),
+                EditGitHubAsync(currentRepository, token, number, edits, cancellationToken),
                 cancellationToken, ProductRole.Editor), cancellationToken);
     }
 
     private async Task<Result<RepositoryIssue>> EditGitHubAsync(RepositoryValueObject repository, string token, int number,
-        IssueTextEdit? title, IssueTextEdit? description, CancellationToken cancellationToken)
+        IssueEdits edits, CancellationToken cancellationToken)
     {
         var result = await GetIssueAsync(repository, token, number, cancellationToken);
         if (result.IsFailed)
@@ -67,20 +88,27 @@ public sealed class ProductIssues(IReadRepositoryBase<ProductAggregate> products
             return result;
         }
 
-        var titleEdit = title is { HasChanged: true } ? title : null;
-        var descriptionEdit = description is { HasChanged: true } ? description : null;
-        if (titleEdit is null && descriptionEdit is null)
+        var changes = new IssueEdits(edits.Title?.IfChanged(string.Equals), edits.Description?.IfChanged(string.Equals),
+            edits.IsOpen?.IfChanged(EqualState), edits.Labels?.IfChanged(IssueEdits.SameSelection),
+            edits.Assignees?.IfChanged(IssueEdits.SameSelection));
+        if (changes is { Title: null, Description: null, IsOpen: null, Labels: null, Assignees: null })
         {
             return result;
         }
 
         var current = result.Value;
-        bool titleChanged = titleEdit is not null && titleEdit.Original != current.Title;
-        bool descriptionChanged = descriptionEdit is not null && descriptionEdit.Original != (current.Description ?? "");
-        return titleChanged || descriptionChanged
-            ? Result.Fail<RepositoryIssue>(new IssueTextConflict(current, titleChanged, descriptionChanged))
-            : await tracking.EditGitHubAsync(repository, token, number, titleEdit?.Value, descriptionEdit?.Value, cancellationToken);
+        var conflict = new RepositoryIssueConflict(current,
+            changes.Title?.ConflictsWith(current.Title, string.Equals) == true,
+            changes.Description?.ConflictsWith(current.Description ?? "", string.Equals) == true,
+            changes.IsOpen?.ConflictsWith(current.IsOpen, EqualState) == true,
+            changes.Labels?.ConflictsWith(current.Labels ?? [], IssueEdits.SameSelection) == true,
+            changes.Assignees?.ConflictsWith(current.Assignees ?? [], IssueEdits.SameSelection) == true);
+        return conflict.HasChanges
+            ? Result.Fail<RepositoryIssue>(conflict)
+            : await tracking.EditGitHubAsync(repository, token, number, changes, cancellationToken);
     }
+
+    private static bool EqualState(bool left, bool right) => left == right;
 
     private async Task<Result<RepositoryIssue>> GetIssueAsync(RepositoryValueObject repository, string token, int number,
         CancellationToken cancellationToken)

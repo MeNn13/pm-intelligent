@@ -121,6 +121,24 @@ namespace PMIntelligent.API.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("description")]
         public IssueTextChange? Description { get; set; } = default!;
 
+        /// <summary>
+        /// A lifecycle state change.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("state")]
+        public IssueStateChange? State { get; set; } = default!;
+
+        /// <summary>
+        /// A replacement for the issue's label names.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("labels")]
+        public IssueSelectionChange? Labels { get; set; } = default!;
+
+        /// <summary>
+        /// A replacement for the issue's assignee logins.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("assignees")]
+        public IssueSelectionChange? Assignees { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -185,6 +203,18 @@ namespace PMIntelligent.API.Contracts
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         public required string Url { get; set; }
 
+        /// <summary>
+        /// GitHub labels currently attached to the issue, by name.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("labels")]
+        public System.Collections.Generic.ICollection<string>? Labels { get; set; } = default!;
+
+        /// <summary>
+        /// GitHub assignees currently attached to the issue, by login.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("assignees")]
+        public System.Collections.Generic.ICollection<string>? Assignees { get; set; } = default!;
+
     }
 
     /// <summary>
@@ -220,6 +250,24 @@ namespace PMIntelligent.API.Contracts
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("descriptionChanged")]
         public required bool DescriptionChanged { get; set; }
+
+        /// <summary>
+        /// Whether the edited state no longer matches its original value.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("stateChanged")]
+        public bool? StateChanged { get; set; } = default!;
+
+        /// <summary>
+        /// Whether the edited labels no longer match their original values.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("labelsChanged")]
+        public bool? LabelsChanged { get; set; } = default!;
+
+        /// <summary>
+        /// Whether the edited assignees no longer match their original values.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("assigneesChanged")]
+        public bool? AssigneesChanged { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
@@ -259,7 +307,7 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
-    /// Stable rejection codes for editing issue text.
+    /// Stable rejection codes for editing GitHub issues.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public enum IssueEditErrorCode
@@ -270,6 +318,38 @@ namespace PMIntelligent.API.Contracts
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"githubIssueEditRejected")]
         GithubIssueEditRejected = 1,
+
+    }
+
+    /// <summary>
+    /// Available choices for editing a GitHub issue in the connected repository.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class IssueEditOptions
+    {
+
+        /// <summary>
+        /// Label names available in the repository.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("labels")]
+        [System.ComponentModel.DataAnnotations.Required]
+        public required System.Collections.Generic.ICollection<string> Labels { get; set; }
+
+        /// <summary>
+        /// User logins assignable in the repository.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("assignees")]
+        [System.ComponentModel.DataAnnotations.Required]
+        public required System.Collections.Generic.ICollection<string> Assignees { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
 
     }
 
@@ -305,6 +385,38 @@ namespace PMIntelligent.API.Contracts
     }
 
     /// <summary>
+    /// The original and requested set of label names or GitHub logins. Order is ignored.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class IssueSelectionChange
+    {
+
+        /// <summary>
+        /// Values originally read from GitHub.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("original")]
+        [System.ComponentModel.DataAnnotations.Required]
+        public required System.Collections.Generic.ICollection<string> Original { get; set; }
+
+        /// <summary>
+        /// Desired values. An empty array clears the field.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("value")]
+        [System.ComponentModel.DataAnnotations.Required]
+        public required System.Collections.Generic.ICollection<string> Value { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
     /// Issue lifecycle state in the connected tracker.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
@@ -316,6 +428,40 @@ namespace PMIntelligent.API.Contracts
 
         [System.Text.Json.Serialization.JsonStringEnumMemberName(@"closed")]
         Closed = 1,
+
+    }
+
+    /// <summary>
+    /// The original and requested lifecycle state.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class IssueStateChange
+    {
+
+        /// <summary>
+        /// Lifecycle state originally read from GitHub.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("original")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<IssueState>))]
+        public required IssueState Original { get; set; }
+
+        /// <summary>
+        /// Desired lifecycle state.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("value")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<IssueState>))]
+        public required IssueState Value { get; set; }
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
 
     }
 

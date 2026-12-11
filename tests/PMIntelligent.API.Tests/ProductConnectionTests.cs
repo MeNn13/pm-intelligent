@@ -19,6 +19,98 @@ namespace PMIntelligent.API.Tests;
 public sealed class ProductConnectionTests
 {
     [Fact]
+    public async Task GitHubIssueStateLabelsAndAssigneesUseEditorPermissionsAndFieldConflicts()
+    {
+        await using var postgres = new PostgreSqlBuilder("postgres:18.3")
+            .WithLabel("io.pm-intelligent.project", "pm-intelligent").Build();
+        await postgres.StartAsync();
+        using var original = new WebApplicationFactory<Program>();
+        var github = new GitHubFixture { State = "open", Labels = ["bug"], Assignees = ["alice"] };
+        using var application = ConfigureApplication(original, postgres, github);
+        await using var scope = application.Services.CreateAsyncScope();
+        var identity = scope.ServiceProvider.GetRequiredService<ResolveEmployeeIdentity>();
+        var adminId = await identity.ExecuteAsync("test", "admin", CancellationToken.None);
+        var editorId = await identity.ExecuteAsync("test", "editor", CancellationToken.None);
+        using var admin = CreateClient(application, adminId);
+        using var editor = CreateClient(application, editorId);
+        string product = await CreateProductAsync(admin, "Planning");
+        string issues = $"/api/products/{product}/issues";
+        string url = $"{issues}/8";
+        string options = $"{issues}/edit-options";
+        var change = new
+        {
+            state = new { original = "open", value = "closed" },
+            labels = new { original = new[] { "bug" }, value = new[] { "enhancement" } },
+            assignees = new { original = new[] { "alice" }, value = new[] { "bob" } }
+        };
+
+        using var readerRole = await SetRoleAsync(admin, product, editorId, "reader");
+        Assert.Equal(HttpStatusCode.NoContent, readerRole.StatusCode);
+        using var forbidden = await editor.PatchAsJsonAsync(url, change);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        using var forbiddenOptions = await editor.GetAsync(options);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenOptions.StatusCode);
+        Assert.Equal("open", github.State);
+
+        using var editorRole = await SetRoleAsync(admin, product, editorId, "editor");
+        Assert.Equal(HttpStatusCode.NoContent, editorRole.StatusCode);
+        var choices = await editor.GetFromJsonAsync<JsonElement>(options);
+        Assert.Equal(@"[""bug"",""enhancement""]", choices.GetProperty("labels").GetRawText());
+        Assert.Equal(@"[""alice"",""bob""]", choices.GetProperty("assignees").GetRawText());
+
+        using var invalid = await editor.PatchAsJsonAsync(url, new { state = new { original = "open", value = 99 } });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var invalidLabels = await editor.PatchAsJsonAsync(url, new { labels = new { original = new[] { "bug" }, value = new string?[] { null } } });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidLabels.StatusCode);
+        using var unknownLabel = await editor.PatchAsJsonAsync(url, new { labels = new { original = new[] { "bug" }, value = new[] { "unknown" } } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, unknownLabel.StatusCode);
+
+        github.State = "closed";
+        github.Labels = ["enhancement", "bug"];
+        github.Assignees = ["alice", "bob"];
+        using var conflict = await editor.PatchAsJsonAsync(url, change);
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        var conflictBody = await conflict.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(conflictBody.GetProperty("stateChanged").GetBoolean());
+        Assert.True(conflictBody.GetProperty("labelsChanged").GetBoolean());
+        Assert.True(conflictBody.GetProperty("assigneesChanged").GetBoolean());
+        Assert.Equal(@"[""enhancement"",""bug""]", conflictBody.GetProperty("current").GetProperty("labels").GetRawText());
+        Assert.Equal(new[] { "alice", "bob" }, github.Assignees);
+
+        var resolved = new
+        {
+            state = new { original = "closed", value = "open" },
+            labels = new { original = new[] { "bug", "enhancement" }, value = Array.Empty<string>() },
+            assignees = new { original = new[] { "Bob", "ALICE" }, value = Array.Empty<string>() }
+        };
+        github.IgnoreMetadata = true;
+        using var ignored = await editor.PatchAsJsonAsync(url, new { resolved.labels, resolved.assignees });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, ignored.StatusCode);
+        github.IgnoreMetadata = false;
+        github.Description = "Updated directly in GitHub";
+        using var reopened = await editor.PatchAsJsonAsync(url, resolved);
+        Assert.Equal(HttpStatusCode.OK, reopened.StatusCode);
+        Assert.Equal("open", github.State);
+        Assert.Empty(github.Labels);
+        Assert.Empty(github.Assignees);
+        Assert.Equal("Updated directly in GitHub", github.Description);
+        Assert.Contains((await editor.GetFromJsonAsync<IssuePage>(issues))!.Issues, issue => issue.Number == 8);
+
+        using var closed = await editor.PatchAsJsonAsync(url, new
+        {
+            change.state,
+            labels = new { original = Array.Empty<string>(), change.labels.value },
+            assignees = new { original = Array.Empty<string>(), change.assignees.value }
+        });
+        Assert.Equal(HttpStatusCode.OK, closed.StatusCode);
+        Assert.Equal("closed", github.State);
+        Assert.Equal("enhancement", Assert.Single(github.Labels));
+        Assert.Equal("bob", Assert.Single(github.Assignees));
+        Assert.DoesNotContain((await editor.GetFromJsonAsync<IssuePage>(issues))!.Issues, issue => issue.Number == 8);
+        Assert.Equal(8, Assert.Single((await editor.GetFromJsonAsync<IssuePage>($"{issues}?state=closed"))!.Issues).Number);
+    }
+
+    [Fact]
     public async Task GitHubEditsRequireWriteAccessAndPreserveConcurrentChanges()
     {
         await using var postgres = new PostgreSqlBuilder("postgres:18.3")
@@ -460,6 +552,10 @@ public sealed class ProductConnectionTests
     {
         public string Title { get; private set; } = "Release";
         public string Description { get; set; } = "Confirm release date";
+        public string State { get; set; } = "closed";
+        public string[] Labels { get; set; } = [];
+        public string[] Assignees { get; set; } = [];
+        public bool IgnoreMetadata { get; set; }
         public HttpStatusCode? WriteFailure { get; set; }
         public TimeSpan WriteDelay { get; set; }
 
@@ -470,7 +566,8 @@ public sealed class ProductConnectionTests
 
             var uri = request.RequestUri!;
             Assert.Equal("api.github.com", uri.Host);
-            Assert.StartsWith("/repos/acme/planning/issues", uri.AbsolutePath);
+            const string repository = "/repos/acme/planning/";
+            Assert.StartsWith(repository, uri.AbsolutePath);
             Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
             if (request.Headers.Authorization?.Parameter != "valid-fixture-token")
             {
@@ -480,10 +577,24 @@ public sealed class ProductConnectionTests
                 };
             }
 
-            string path = uri.AbsolutePath["/repos/acme/planning/issues".Length..];
+            string path = uri.AbsolutePath[repository.Length..];
+            if (path == "labels" && uri.Query == "?per_page=100&page=1")
+            {
+                var first = Json("""[{"name":"bug"}]""");
+                first.Headers.Add("Link", """<https://api.github.com/repos/acme/planning/labels?per_page=100&page=2>; rel="next" """);
+                return first;
+            }
+            if (path == "labels" && uri.Query == "?per_page=100&page=2")
+            {
+                return Json("""[{"name":"enhancement"},{"name":"archived","archived_at":"2026-10-01T00:00:00Z"}]""");
+            }
+            if (path == "assignees" && uri.Query == "?per_page=100&page=1")
+            {
+                return Json("""[{"login":"alice"},{"login":"bob"}]""");
+            }
             if (request.Method == HttpMethod.Patch)
             {
-                Assert.Equal("/8", path);
+                Assert.Equal("issues/8", path);
                 if (WriteFailure is { } failure)
                 {
                     return new HttpResponseMessage(failure);
@@ -496,20 +607,32 @@ public sealed class ProductConnectionTests
                     {
                         case "title": Title = field.Value.GetString()!; break;
                         case "body": Description = field.Value.GetString()!; break;
+                        case "state": State = field.Value.GetString()!; break;
+                        case "labels" when !IgnoreMetadata: Labels = field.Value.Deserialize<string[]>()!; break;
+                        case "assignees" when !IgnoreMetadata: Assignees = field.Value.Deserialize<string[]>()!; break;
+                        case "labels" or "assignees": break;
                         default: Assert.Fail($"Unexpected GitHub patch field {field.Name}"); break;
                     }
                 }
             }
 
-            string closed = JsonSerializer.Serialize(new { number = 8, title = Title, state = "closed", body = Description });
+            string editable = JsonSerializer.Serialize(new
+            {
+                number = 8,
+                title = Title,
+                state = State,
+                body = Description,
+                labels = Labels.Select(name => new { name }),
+                assignees = Assignees.Select(login => new { login })
+            });
             var response = (path, uri.Query) switch
             {
-                ("", "?state=open&per_page=30&page=1") => Json($"[{open},{pullRequest}]"),
-                ("", "?state=open&per_page=30&page=2") => Json($"[{pullRequest}]"),
-                ("", "?state=closed&per_page=30&page=1") => Json($"[{closed}]"),
-                ("", "?state=closed&per_page=30&page=2") => new HttpResponseMessage(HttpStatusCode.TooManyRequests),
-                ("/8", "") => Json(closed),
-                ("/9", "") => Json(pullRequest),
+                ("issues", "?state=open&per_page=30&page=1") => Json(State == "open" ? $"[{open},{pullRequest},{editable}]" : $"[{open},{pullRequest}]"),
+                ("issues", "?state=open&per_page=30&page=2") => Json($"[{pullRequest}]"),
+                ("issues", "?state=closed&per_page=30&page=1") => Json(State == "closed" ? $"[{editable}]" : "[]"),
+                ("issues", "?state=closed&per_page=30&page=2") => new HttpResponseMessage(HttpStatusCode.TooManyRequests),
+                ("issues/8", "") => Json(editable),
+                ("issues/9", "") => Json(pullRequest),
                 _ => new HttpResponseMessage(HttpStatusCode.NotFound)
             };
             if (uri.Query == "?state=open&per_page=30&page=1")

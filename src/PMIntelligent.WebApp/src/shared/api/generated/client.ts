@@ -49,6 +49,36 @@ export interface IssueTextChange {
 }
 
 /**
+ * Issue lifecycle state in the connected tracker.
+ */
+export type IssueState = (typeof IssueState)[keyof typeof IssueState];
+
+export const IssueState = {
+  open: "open",
+  closed: "closed",
+} as const;
+
+/**
+ * The original and requested lifecycle state.
+ */
+export interface IssueStateChange {
+  /** Lifecycle state originally read from GitHub. */
+  original: IssueState;
+  /** Desired lifecycle state. */
+  value: IssueState;
+}
+
+/**
+ * The original and requested set of label names or GitHub logins. Order is ignored.
+ */
+export interface IssueSelectionChange {
+  /** Values originally read from GitHub. */
+  original: string[];
+  /** Desired values. An empty array clears the field. */
+  value: string[];
+}
+
+/**
  * Edits to a GitHub issue. Omit fields that the employee did not edit.
  */
 export interface EditIssueRequest {
@@ -56,6 +86,12 @@ export interface EditIssueRequest {
   title?: IssueTextChange;
   /** A description change. */
   description?: IssueTextChange;
+  /** A lifecycle state change. */
+  state?: IssueStateChange;
+  /** A replacement for the issue's label names. */
+  labels?: IssueSelectionChange;
+  /** A replacement for the issue's assignee logins. */
+  assignees?: IssueSelectionChange;
 }
 
 /**
@@ -77,16 +113,6 @@ export interface IssueSummary {
 }
 
 /**
- * Issue lifecycle state in the connected tracker.
- */
-export type IssueState = (typeof IssueState)[keyof typeof IssueState];
-
-export const IssueState = {
-  open: "open",
-  closed: "closed",
-} as const;
-
-/**
  * An issue and its original tracker address.
  */
 export type IssueDetail = IssueSummary & {
@@ -96,6 +122,10 @@ export type IssueDetail = IssueSummary & {
   description?: string;
   /** Original issue URL in the connected tracker. */
   url: string;
+  /** GitHub labels currently attached to the issue, by name. */
+  labels?: string[];
+  /** GitHub assignees currently attached to the issue, by login. */
+  assignees?: string[];
 };
 
 /**
@@ -120,10 +150,16 @@ export interface IssueEditConflict {
   titleChanged: boolean;
   /** Whether the edited description no longer matches its original value. */
   descriptionChanged: boolean;
+  /** Whether the edited state no longer matches its original value. */
+  stateChanged?: boolean;
+  /** Whether the edited labels no longer match their original values. */
+  labelsChanged?: boolean;
+  /** Whether the edited assignees no longer match their original values. */
+  assigneesChanged?: boolean;
 }
 
 /**
- * Stable rejection codes for editing issue text.
+ * Stable rejection codes for editing GitHub issues.
  */
 export type IssueEditErrorCode = (typeof IssueEditErrorCode)[keyof typeof IssueEditErrorCode];
 
@@ -138,6 +174,16 @@ export const IssueEditErrorCode = {
 export interface IssueEditError {
   /** Reason the edit was rejected. */
   code: IssueEditErrorCode;
+}
+
+/**
+ * Available choices for editing a GitHub issue in the connected repository.
+ */
+export interface IssueEditOptions {
+  /** Label names available in the repository. */
+  labels: string[];
+  /** User logins assignable in the repository. */
+  assignees: string[];
 }
 
 /**
@@ -835,6 +881,82 @@ export const listIssues = async (
 
   const data: listIssuesResponse["data"] = body ? JSON.parse(body) : {};
   return { data, status: res.status, headers: res.headers } as listIssuesResponse;
+};
+
+export type getIssueEditOptionsResponse200 = {
+  data: IssueEditOptions;
+  status: 200;
+};
+
+export type getIssueEditOptionsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type getIssueEditOptionsResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type getIssueEditOptionsResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type getIssueEditOptionsResponse409 = {
+  data: ProductError;
+  status: 409;
+};
+
+export type getIssueEditOptionsResponse422 = {
+  data: IssueEditError;
+  status: 422;
+};
+
+export type getIssueEditOptionsResponse502 = {
+  data: ProductError;
+  status: 502;
+};
+
+export type getIssueEditOptionsResponseSuccess = getIssueEditOptionsResponse200 & {
+  headers: Headers;
+};
+export type getIssueEditOptionsResponseError = (
+  | getIssueEditOptionsResponse401
+  | getIssueEditOptionsResponse403
+  | getIssueEditOptionsResponse404
+  | getIssueEditOptionsResponse409
+  | getIssueEditOptionsResponse422
+  | getIssueEditOptionsResponse502
+) & {
+  headers: Headers;
+};
+
+export type getIssueEditOptionsResponse =
+  | getIssueEditOptionsResponseSuccess
+  | getIssueEditOptionsResponseError;
+
+export const getGetIssueEditOptionsUrl = (id: string) => {
+  return `/api/products/${id}/issues/edit-options`;
+};
+
+/**
+ * Returns available labels and assignable users to product editors and administrators.
+ * @summary Read GitHub issue edit options
+ */
+export const getIssueEditOptions = async (
+  id: string,
+  options?: RequestInit,
+): Promise<getIssueEditOptionsResponse> => {
+  const res = await fetch(getGetIssueEditOptionsUrl(id), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getIssueEditOptionsResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as getIssueEditOptionsResponse;
 };
 
 export type getIssueResponse200 = {
