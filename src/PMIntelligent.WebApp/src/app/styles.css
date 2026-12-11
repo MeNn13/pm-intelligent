@@ -1,13 +1,20 @@
 :root {
   font-family: system-ui, sans-serif;
   color: #20192f;
-  background: radial-gradient(ellipse at top left, #e1e9fa, transparent 70%), #f5f2f7;
   color-scheme: light;
 }
 
 body {
   min-block-size: 100dvh;
   margin: 0;
+}
+
+.app-backdrop {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(ellipse at top left, #e1e9fa, transparent 70%), #f5f2f7;
+  pointer-events: none;
 }
 
 main {

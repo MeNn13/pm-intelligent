@@ -85,7 +85,7 @@ internal sealed class SetProductRoleEndpoint : Endpoint<SetProductRoleInput, IRe
             Contracts.ProductRole.Reader => Domain.ProductRole.Reader,
             _ => throw new InvalidOperationException("The product role was not validated.")
         };
-        var result = await Resolve<ManageProductAccess>().SetRoleAsync(Route<Guid>("id"), ProductHttp.EmployeeId(User),
+        var result = await Resolve<ManageProductAccess>().ChangeMembershipAsync(Route<Guid>("id"), ProductHttp.EmployeeId(User),
             Route<Guid>("employeeId"), role, cancellationToken);
         _ = await Send.ResultAsync(result.IsFailed ? ProductHttp.Error(result.Errors[0]) : Results.NoContent());
     }
@@ -97,7 +97,7 @@ internal sealed class RevokeProductAccessEndpoint : EndpointWithoutRequest<IResu
 
     public override async Task HandleAsync(CancellationToken cancellationToken)
     {
-        var result = await Resolve<ManageProductAccess>().SetRoleAsync(Route<Guid>("id"), ProductHttp.EmployeeId(User),
+        var result = await Resolve<ManageProductAccess>().ChangeMembershipAsync(Route<Guid>("id"), ProductHttp.EmployeeId(User),
             Route<Guid>("employeeId"), null, cancellationToken);
         _ = await Send.ResultAsync(result.IsFailed ? ProductHttp.Error(result.Errors[0]) : Results.NoContent());
     }

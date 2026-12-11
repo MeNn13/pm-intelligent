@@ -19,7 +19,7 @@ public sealed class ProductAggregate
 
     public bool Allows(Guid employeeId, ProductRole minimumRole) => RoleFor(employeeId) >= minimumRole;
 
-    public bool TrySetRole(Guid employeeId, ProductRole? role)
+    public bool TryChangeMembership(Guid employeeId, ProductRole? role)
     {
         var membership = FindMembership(employeeId);
         if (membership?.Role == ProductRole.Admin && role != ProductRole.Admin

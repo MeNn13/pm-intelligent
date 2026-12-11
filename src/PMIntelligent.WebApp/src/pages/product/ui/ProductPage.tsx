@@ -9,13 +9,12 @@ import {
   SidebarMenuItem,
   SidebarProvider,
 } from "glisse";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   getIssue,
   getProduct,
   listIssues,
   listProductMemberships,
-  type CatalogProduct,
   type IssueState,
   type ProductConnection,
 } from "../../../shared/api";
@@ -64,33 +63,19 @@ function ProductRequest<T>({
   );
 }
 
-export default function ProductPage({
-  product,
-  view,
-}: {
-  product: CatalogProduct;
-  view: ProductView;
-}) {
+export default function ProductPage({ id, view }: { id: string; view: ProductView }) {
   const [revision, setRevision] = useState(0);
-  const read = useCallback(
-    (signal: AbortSignal) => getProduct(product.id, { signal }),
-    [product.id],
-  );
+  const read = useCallback((signal: AbortSignal) => getProduct(id, { signal }), [id]);
   return (
-    <section aria-labelledby="product-name">
-      <h2 id="product-name" tabIndex={-1}>
-        {product.name}
-      </h2>
-      <ProductRequest key={revision} read={read} fallback="Не удалось загрузить продукт.">
-        {(loaded) => (
-          <ProductDetails
-            product={loaded}
-            view={view}
-            refreshAccess={() => setRevision((value) => value + 1)}
-          />
-        )}
-      </ProductRequest>
-    </section>
+    <ProductRequest key={revision} read={read} fallback="Не удалось загрузить продукт.">
+      {(product) => (
+        <ProductDetails
+          product={product}
+          view={view}
+          refreshAccess={() => setRevision((value) => value + 1)}
+        />
+      )}
+    </ProductRequest>
   );
 }
 
@@ -105,95 +90,104 @@ function ProductDetails({
 }) {
   const base = `#products/${product.id}`;
   const issues = view.type === "issues" || view.type === "issue";
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
   const readAccess = useCallback(
     (signal: AbortSignal) => listProductMemberships(product.id, { signal }),
     [product.id],
   );
   return (
-    <SidebarProvider className="product-layout" breakpoint={0} shortcut={false}>
-      <Sidebar collapsible="none">
-        <SidebarContent>
-          <nav aria-label="Меню продукта">
-            <SidebarGroup>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      isActive={issues}
-                      render={
-                        <a
-                          href={`${base}/issues`}
-                          aria-label="Задачи"
-                          aria-current={issues ? "page" : undefined}
-                        />
-                      }
-                    >
-                      Задачи
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      isActive={view.type === "connection"}
-                      render={
-                        <a
-                          href={`${base}/connection`}
-                          aria-label="Подключение"
-                          aria-current={view.type === "connection" ? "page" : undefined}
-                        />
-                      }
-                    >
-                      Подключение
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  {product.role === "admin" && (
+    <section aria-labelledby="product-name">
+      <h2 id="product-name" tabIndex={-1} ref={heading}>
+        {product.name}
+      </h2>
+      <SidebarProvider className="product-layout" breakpoint={0} shortcut={false}>
+        <Sidebar collapsible="none">
+          <SidebarContent>
+            <nav aria-label="Меню продукта">
+              <SidebarGroup>
+                <SidebarGroupContent>
+                  <SidebarMenu>
                     <SidebarMenuItem>
                       <SidebarMenuButton
-                        isActive={view.type === "access"}
+                        isActive={issues}
                         render={
                           <a
-                            href={`${base}/access`}
-                            aria-label="Доступ"
-                            aria-current={view.type === "access" ? "page" : undefined}
+                            href={`${base}/issues`}
+                            aria-label="Задачи"
+                            aria-current={issues ? "page" : undefined}
                           />
                         }
                       >
-                        Доступ
+                        Задачи
                       </SidebarMenuButton>
                     </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        isActive={view.type === "connection"}
+                        render={
+                          <a
+                            href={`${base}/connection`}
+                            aria-label="Подключение"
+                            aria-current={view.type === "connection" ? "page" : undefined}
+                          />
+                        }
+                      >
+                        Подключение
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    {product.role === "admin" && (
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          isActive={view.type === "access"}
+                          render={
+                            <a
+                              href={`${base}/access`}
+                              aria-label="Доступ"
+                              aria-current={view.type === "access" ? "page" : undefined}
+                            />
+                          }
+                        >
+                          Доступ
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    )}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            </nav>
+          </SidebarContent>
+        </Sidebar>
+        <div className="product-content">
+          {view.type === "connection" ? (
+            <Connection repositoryUrl={product.repositoryUrl} />
+          ) : view.type === "access" ? (
+            <>
+              <h3>Доступ</h3>
+              {product.role === "admin" ? (
+                <ProductRequest read={readAccess} fallback="Не удалось загрузить участников.">
+                  {(members) => (
+                    <ProductAccess
+                      id={product.id}
+                      initialMembers={members}
+                      refreshAccess={refreshAccess}
+                    />
                   )}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </nav>
-        </SidebarContent>
-      </Sidebar>
-      <div className="product-content">
-        {view.type === "connection" ? (
-          <Connection repositoryUrl={product.repositoryUrl} />
-        ) : view.type === "access" ? (
-          <>
-            <h3>Доступ</h3>
-            {product.role === "admin" ? (
-              <ProductRequest read={readAccess} fallback="Не удалось загрузить участников.">
-                {(members) => (
-                  <ProductAccess
-                    id={product.id}
-                    initialMembers={members}
-                    refreshAccess={refreshAccess}
-                  />
-                )}
-              </ProductRequest>
-            ) : (
-              <p role="alert">{productErrorMessage({ status: 403 }, "")}</p>
-            )}
-          </>
-        ) : view.type === "issue" ? (
-          <Issue key={view.number} id={product.id} number={view.number} />
-        ) : (
-          <Issues id={product.id} base={base} view={view} />
-        )}
-      </div>
-    </SidebarProvider>
+                </ProductRequest>
+              ) : (
+                <p role="alert">{productErrorMessage({ status: 403 }, "")}</p>
+              )}
+            </>
+          ) : view.type === "issue" ? (
+            <Issue key={view.number} id={product.id} number={view.number} />
+          ) : (
+            <Issues id={product.id} base={base} view={view} />
+          )}
+        </div>
+      </SidebarProvider>
+    </section>
   );
 }
 

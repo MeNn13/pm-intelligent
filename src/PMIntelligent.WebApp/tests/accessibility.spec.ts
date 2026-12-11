@@ -136,8 +136,12 @@ test("admin finds an employee and manages product access by keyboard", async ({ 
   });
   await page.goto(`/#products/${product.id}/issues`);
   const access = page.getByRole("link", { name: "Доступ" });
-  await expect(access).toBeVisible();
-  await access.press("Enter");
+  await expect(page.getByRole("heading", { name: product.name })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(access).toBeFocused();
+  await page.keyboard.press("Enter");
   const search = page.getByLabel("Имя или логин сотрудника");
   await search.fill("anna");
   await search.press("Enter");
@@ -154,6 +158,7 @@ test("admin finds an employee and manages product access by keyboard", async ({ 
   expect(role).toBe("reader");
   await page.getByRole("button", { name: "Отозвать доступ Анна (anna)" }).press("Enter");
   await expect(roleField).toHaveCount(0);
+  await expect(search).toBeFocused();
   expect(role).toBeUndefined();
 });
 
@@ -169,9 +174,12 @@ test("reader cannot open access management and a revoked product leaves the cata
   await page.goto(`/#products/${product.id}/access`);
   await expect(page.getByRole("alert")).toHaveText("У вас нет прав управлять доступом.");
   await expect(page.getByRole("link", { name: "Доступ" })).toHaveCount(0);
-  revoked = true;
-  await page.getByRole("link", { name: "Задачи", exact: true }).press("Enter");
-  await expect(page.getByRole("alert")).toHaveText("Запрошенная страница недоступна.");
   await page.getByRole("link", { name: "Все продукты" }).press("Enter");
+  await expect(page.getByRole("link", { name: product.name })).toBeVisible();
+  revoked = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByText("У вас пока нет доступных продуктов.")).toBeVisible();
+  await page.goto(`/#products/${product.id}/issues`);
+  await expect(page.getByRole("alert")).toHaveText("Запрошенная страница недоступна.");
+  await expect(page.getByRole("heading", { name: product.name })).toHaveCount(0);
 });

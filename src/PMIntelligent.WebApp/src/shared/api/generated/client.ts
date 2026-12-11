@@ -523,7 +523,7 @@ export const getFindProductEmployeesUrl = (id: string, params: FindProductEmploy
 };
 
 /**
- * Searches employees who have signed in, by name, login or exact employee ID. Returns at most 20 matches. Requires the product admin role.
+ * Searches employees who have signed in and do not have access to the selected product, by name, login or exact employee ID. Returns at most 20 matches. Requires the product admin role.
  * @summary Find employees for a product
  */
 export const findProductEmployees = async (

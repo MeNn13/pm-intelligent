@@ -47,19 +47,28 @@ export default function Workspace({ products: initialProducts }: { products: Cat
   const [root, productId, ...segments] = path.split("/");
   useEffect(() => {
     if (productId) return;
-    const controller = new AbortController();
-    listProducts({ signal: controller.signal })
-      .then((response) => {
-        if (!controller.signal.aborted && response.status === 200) setProducts(response.data);
-      })
-      .catch(() => {
-        // The current catalog remains available when a refresh fails.
-      });
-    return () => controller.abort();
-  }, [productId]);
-  const product =
-    root === "#products" ? products.find((entry) => entry.id === productId) : undefined;
-  const view = product ? parseProductView(segments, query) : undefined;
+    let active: AbortController | undefined;
+    function refresh() {
+      active?.abort();
+      const request = new AbortController();
+      active = request;
+      listProducts({ signal: request.signal })
+        .then((response) => {
+          if (!request.signal.aborted && response.status === 200) setProducts(response.data);
+        })
+        .catch(() => {
+          // Keep the current catalog if a refresh fails.
+        });
+    }
+
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      active?.abort();
+    };
+  }, [path, productId]);
+  const view = root === "#products" && productId ? parseProductView(segments, query) : undefined;
   return (
     <>
       <nav aria-label="Главное меню">
@@ -84,8 +93,8 @@ export default function Workspace({ products: initialProducts }: { products: Cat
               }
             }}
           />
-        ) : product && view ? (
-          <ProductPage key={path} product={product} view={view} />
+        ) : productId && view ? (
+          <ProductPage key={path} id={productId} view={view} />
         ) : productId ? (
           <section>
             <h2 tabIndex={-1}>Продукт недоступен</h2>

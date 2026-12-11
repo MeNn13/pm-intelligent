@@ -172,6 +172,8 @@ public sealed class ProductConnectionTests
         using var reader = await SetRoleAsync(admin, second, employeeId, "reader");
         Assert.Equal(HttpStatusCode.NoContent, editor.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, reader.StatusCode);
+        var existingEmployee = await admin.GetFromJsonAsync<ProductEmployee[]>($"/api/products/{first}/access/employees?q=colleague");
+        Assert.Empty(existingEmployee!);
         Assert.Equal("editor", (await employee.GetFromJsonAsync<JsonElement>($"/api/products/{first}")).GetProperty("role").GetString());
         Assert.Equal("reader", (await employee.GetFromJsonAsync<JsonElement>($"/api/products/{second}")).GetProperty("role").GetString());
 

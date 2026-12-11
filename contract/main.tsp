@@ -201,7 +201,7 @@ op listProductMemberships(@doc("Product identifier.") @path id: string):
 
 @tag("Catalog")
 @summary("Find employees for a product")
-@doc("Searches employees who have signed in, by name, login or exact employee ID. Returns at most 20 matches. Requires the product admin role.")
+@doc("Searches employees who have signed in and do not have access to the selected product, by name, login or exact employee ID. Returns at most 20 matches. Requires the product admin role.")
 @useAuth(EmployeeSession)
 @route("/api/products/{id}/access/employees")
 @get

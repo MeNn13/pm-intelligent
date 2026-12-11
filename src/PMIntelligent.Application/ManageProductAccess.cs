@@ -25,10 +25,13 @@ public sealed class ManageProductAccess(
         }, cancellationToken);
 
     public Task<Result<List<EmployeeEntity>>> FindEmployeesAsync(Guid productId, Guid actorId, string query,
-        CancellationToken cancellationToken) => WithAdminAsync(productId, actorId, async _ =>
-            Result.Ok(await employees.ListAsync(new EmployeesMatching(query), cancellationToken)), cancellationToken);
+        CancellationToken cancellationToken) => WithAdminAsync(productId, actorId, async product =>
+        {
+            var memberIds = product.Memberships.Select(member => member.EmployeeId).ToArray();
+            return Result.Ok(await employees.ListAsync(new EmployeesMatching(query, memberIds), cancellationToken));
+        }, cancellationToken);
 
-    public Task<Result> SetRoleAsync(Guid productId, Guid actorId, Guid employeeId, ProductRole? role,
+    public Task<Result> ChangeMembershipAsync(Guid productId, Guid actorId, Guid employeeId, ProductRole? role,
         CancellationToken cancellationToken) => transaction.ExecuteAsync(productId, async () =>
     {
         var result = await WithAdminAsync(productId, actorId, async product =>
@@ -38,7 +41,7 @@ public sealed class ManageProductAccess(
             {
                 return Result.Fail<bool>(new CatalogFailure(CatalogFailureKind.NotFound));
             }
-            if (!product.TrySetRole(employeeId, role))
+            if (!product.TryChangeMembership(employeeId, role))
             {
                 return Result.Fail<bool>(new CatalogFailure(CatalogFailureKind.LastProductAdmin));
             }
@@ -73,14 +76,16 @@ public sealed class ManageProductAccess(
 
     private sealed class EmployeesMatching : Specification<EmployeeEntity>
     {
-        public EmployeesMatching(string query)
+        public EmployeesMatching(string query, Guid[] memberIds)
         {
             string value = query.ToUpperInvariant();
             Guid? employeeId = Guid.TryParse(query, out var id) ? id : null;
-            _ = Query.Where(employee => employee.Id == employeeId
+            _ = Query.Where(employee => !memberIds.Contains(employee.Id) && (employee.Id == employeeId
                 || (employee.Name != null && employee.Name.ToUpper().Contains(value))
-                || (employee.Username != null && employee.Username.ToUpper().Contains(value)));
-            _ = Query.OrderBy(employee => employee.Name).ThenBy(employee => employee.Username).ThenBy(employee => employee.Id)
+                || (employee.Username != null && employee.Username.ToUpper().Contains(value))));
+            _ = Query.OrderByDescending(employee => employee.Id == employeeId
+                    || (employee.Username != null && employee.Username.ToUpper() == value))
+                .ThenBy(employee => employee.Name).ThenBy(employee => employee.Username).ThenBy(employee => employee.Id)
                 .Take(20).AsNoTracking();
         }
     }

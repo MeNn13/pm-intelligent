@@ -68,7 +68,7 @@ export default function ProductAccess({
       const response = role
         ? await setProductRole(id, employee.id, { role })
         : await revokeProductAccess(id, employee.id);
-      if (response.status === 403) {
+      if (response.status === 403 || response.status === 404) {
         refreshAccess();
         return;
       }
@@ -112,7 +112,7 @@ export default function ProductAccess({
             value={query}
             onValueChange={setQuery}
           />
-          <Button type="submit" loading={searching} disabled={!query.trim()}>
+          <Button type="submit" variant="filled" loading={searching} disabled={!query.trim()}>
             Найти
           </Button>
         </div>

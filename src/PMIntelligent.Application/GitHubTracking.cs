@@ -30,24 +30,6 @@ public sealed class GitHubRequestException(HttpStatusCode status, bool rateLimit
     public bool RateLimited { get; } = rateLimited;
 }
 
-public enum CatalogFailureKind
-{
-    NotFound,
-    Forbidden,
-    LastProductAdmin,
-    ConnectionMissing,
-    ConnectionUnavailable,
-    InvalidGitHubToken,
-    GitHubRepositoryUnavailable,
-    GitHubRateLimited,
-    GitHubUnavailable
-}
-
-public sealed class CatalogFailure(CatalogFailureKind kind) : Error(kind.ToString())
-{
-    public CatalogFailureKind Kind { get; } = kind;
-}
-
 internal static class GitHubTracking
 {
     public static async Task<Result<T>> RequestAsync<T>(Func<Task<T>> request, CancellationToken cancellationToken,
