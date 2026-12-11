@@ -58,6 +58,22 @@ internal sealed class EditProductIssueInput
     public EditIssueRequest? Body { get; set; }
 }
 
+internal sealed class GetProductIssueEditOptionsEndpoint : EndpointWithoutRequest<IResult>
+{
+    public override void Configure() => Get("/api/products/{id:guid}/issues/edit-options");
+
+    public override async Task HandleAsync(CancellationToken cancellationToken)
+    {
+        var result = await Resolve<ProductIssues>().GetEditOptionsAsync(Route<Guid>("id"), ProductHttp.EmployeeId(User),
+            cancellationToken);
+        _ = await Send.ResultAsync(result.IsSuccess ? Results.Ok(new IssueEditOptions
+        {
+            Labels = result.Value.Labels.ToArray(),
+            Assignees = result.Value.Assignees.ToArray()
+        }) : ProductIssueHttp.Error(result.Errors[0]));
+    }
+}
+
 internal sealed class EditProductIssueValidator : Validator<EditProductIssueInput>
 {
     public EditProductIssueValidator()
@@ -70,8 +86,20 @@ internal sealed class EditProductIssueValidator : Validator<EditProductIssueInpu
             _ = RuleFor(input => input.Body!.Description)
                 .Must(description => description is null or { Original: not null, Value: not null })
                 .WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
+            _ = RuleFor(input => input.Body!.State)
+                .Must(state => state is null || (state.Original is "open" or "closed" && state.Value is "open" or "closed"))
+                .WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
+            _ = RuleFor(input => input.Body!.Labels).Must(ValidSelection).WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
+            _ = RuleFor(input => input.Body!.Assignees).Must(ValidSelection).WithErrorCode(nameof(ProductErrorCode.InvalidRequest));
         });
     }
+
+    private static bool ValidSelection(IssueSelectionChange? selection) =>
+        selection is null || (ValidValues(selection.Original) && ValidValues(selection.Value));
+
+    private static bool ValidValues(ICollection<string>? values) =>
+        values is not null && values.All(value => !string.IsNullOrWhiteSpace(value))
+        && values.Distinct(StringComparer.OrdinalIgnoreCase).Count() == values.Count;
 }
 
 internal sealed class EditProductIssueEndpoint : Endpoint<EditProductIssueInput, IResult>
@@ -80,36 +108,51 @@ internal sealed class EditProductIssueEndpoint : Endpoint<EditProductIssueInput,
 
     public override async Task HandleAsync(EditProductIssueInput input, CancellationToken cancellationToken)
     {
+        var body = input.Body!;
+        var edits = new IssueEdits(MapChange(body.Title), MapChange(body.Description),
+            body.State is { } state ? new(state.Original == "open", state.Value == "open") : null,
+            MapSelection(body.Labels), MapSelection(body.Assignees));
         var result = await Resolve<ProductIssues>().EditAsync(Route<Guid>("id"), ProductHttp.EmployeeId(User),
-            Route<int>("number"), MapChange(input.Body!.Title), MapChange(input.Body.Description), cancellationToken);
+            Route<int>("number"), edits, cancellationToken);
         _ = await Send.ResultAsync(ProductIssueHttp.Detail(result));
     }
 
-    private static IssueTextEdit? MapChange(IssueTextChange? change) =>
-        change is null ? null : new IssueTextEdit(change.Original, change.Value);
+    private static IssueFieldEdit<string>? MapChange(IssueTextChange? change) =>
+        change is null ? null : new(change.Original, change.Value);
+
+    private static IssueFieldEdit<IReadOnlyList<string>>? MapSelection(IssueSelectionChange? change) =>
+        change is null ? null : new(change.Original.ToArray(), change.Value.ToArray());
 }
 
 internal static class ProductIssueHttp
 {
     public static IResult Detail(FluentResults.Result<RepositoryIssue> result) =>
-        result.IsSuccess ? Results.Ok(MapIssue(result.Value)) : result.Errors[0] switch
+        result.IsSuccess ? Results.Ok(MapIssue(result.Value)) : Error(result.Errors[0]);
+
+    public static IResult Error(FluentResults.IError error) =>
+        error switch
         {
-            IssueTextConflict conflict => Results.Conflict(new IssueEditConflict
+            RepositoryIssueConflict conflict => Results.Conflict(new IssueEditConflict
             {
                 Code = IssueEditConflictCode.IssueEditConflict,
                 Current = MapIssue(conflict.Current),
                 TitleChanged = conflict.TitleChanged,
-                DescriptionChanged = conflict.DescriptionChanged
+                DescriptionChanged = conflict.DescriptionChanged,
+                StateChanged = conflict.StateChanged,
+                LabelsChanged = conflict.LabelsChanged,
+                AssigneesChanged = conflict.AssigneesChanged
             }),
             CatalogFailure { Kind: CatalogFailureKind.IssueEditingUnavailable } =>
                 EditRejected(IssueEditErrorCode.IssueEditingUnavailable),
             CatalogFailure { Kind: CatalogFailureKind.TrackerIssueEditRejected } =>
                 EditRejected(IssueEditErrorCode.GithubIssueEditRejected),
+            IssueEditUnconfirmed unconfirmed =>
+                EditRejected(IssueEditErrorCode.GithubIssueEditRejected, MapIssue(unconfirmed.Current)),
             var failure => ProductHttp.Error(failure)
         };
 
-    private static IResult EditRejected(IssueEditErrorCode code) =>
-        Results.UnprocessableEntity(new IssueEditError { Code = code });
+    private static IResult EditRejected(IssueEditErrorCode code, IssueDetail? current = null) =>
+        Results.UnprocessableEntity(new IssueEditError { Code = code, Current = current });
 
     private static IssueDetail MapIssue(RepositoryIssue issue) => new()
     {
@@ -117,6 +160,8 @@ internal static class ProductIssueHttp
         Title = issue.Title,
         Description = issue.Description,
         State = issue.IsOpen ? IssueState.Open : IssueState.Closed,
-        Url = issue.Url
+        Url = issue.Url,
+        Labels = issue.Labels?.ToArray(),
+        Assignees = issue.Assignees?.ToArray()
     };
 }

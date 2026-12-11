@@ -539,6 +539,83 @@
         ]
       }
     },
+    "/api/products/{id}/issues/edit-options": {
+      "get": {
+        "operationId": "getIssueEditOptions",
+        "summary": "Read GitHub issue edit options",
+        "description": "Returns available labels and assignable users to product editors and administrators.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Product identifier.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueEditOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          },
+          "403": {
+            "description": "Access is forbidden."
+          },
+          "404": {
+            "description": "The server cannot find the requested resource."
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueEditError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "EmployeeSession": []
+          }
+        ]
+      }
+    },
     "/api/products/{id}/issues/{number}": {
       "get": {
         "operationId": "getIssue",
@@ -857,6 +934,30 @@
               }
             ],
             "description": "A description change."
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueStateChange"
+              }
+            ],
+            "description": "A lifecycle state change."
+          },
+          "labels": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueSelectionChange"
+              }
+            ],
+            "description": "A replacement for the issue's label names."
+          },
+          "assignees": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueSelectionChange"
+              }
+            ],
+            "description": "A replacement for the issue's assignee logins."
           }
         },
         "description": "Edits to a GitHub issue. Omit fields that the employee did not edit."
@@ -900,6 +1001,20 @@
           "url": {
             "type": "string",
             "description": "Original issue URL in the connected tracker."
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "GitHub labels currently attached to the issue, by name."
+          },
+          "assignees": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "GitHub assignees currently attached to the issue, by login."
           }
         },
         "allOf": [
@@ -940,6 +1055,18 @@
           "descriptionChanged": {
             "type": "boolean",
             "description": "Whether the edited description no longer matches its original value."
+          },
+          "stateChanged": {
+            "type": "boolean",
+            "description": "Whether the edited state no longer matches its original value."
+          },
+          "labelsChanged": {
+            "type": "boolean",
+            "description": "Whether the edited labels no longer match their original values."
+          },
+          "assigneesChanged": {
+            "type": "boolean",
+            "description": "Whether the edited assignees no longer match their original values."
           }
         },
         "description": "GitHub changed at least one of the edited fields since it was read."
@@ -957,6 +1084,14 @@
               }
             ],
             "description": "Reason the edit was rejected."
+          },
+          "current": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueDetail"
+              }
+            ],
+            "description": "Issue returned by GitHub when it accepted the request but did not apply every change."
           }
         },
         "description": "An issue edit that the connection or GitHub could not accept."
@@ -967,7 +1102,31 @@
           "issueEditingUnavailable",
           "githubIssueEditRejected"
         ],
-        "description": "Stable rejection codes for editing issue text."
+        "description": "Stable rejection codes for editing GitHub issues."
+      },
+      "IssueEditOptions": {
+        "type": "object",
+        "required": [
+          "labels",
+          "assignees"
+        ],
+        "properties": {
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Label names available in the repository."
+          },
+          "assignees": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "User logins assignable in the repository."
+          }
+        },
+        "description": "Available choices for editing a GitHub issue in the connected repository."
       },
       "IssuePage": {
         "type": "object",
@@ -990,6 +1149,30 @@
         },
         "description": "A page of issues from the connected repository."
       },
+      "IssueSelectionChange": {
+        "type": "object",
+        "required": [
+          "original",
+          "value"
+        ],
+        "properties": {
+          "original": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Values originally read from GitHub."
+          },
+          "value": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Desired values. An empty array clears the field."
+          }
+        },
+        "description": "The original and requested set of label names or GitHub logins. Order is ignored."
+      },
       "IssueState": {
         "type": "string",
         "enum": [
@@ -997,6 +1180,26 @@
           "closed"
         ],
         "description": "Issue lifecycle state in the connected tracker."
+      },
+      "IssueStateChange": {
+        "type": "object",
+        "required": [
+          "original",
+          "value"
+        ],
+        "properties": {
+          "original": {
+            "type": "string",
+            "pattern": "^(open|closed)$",
+            "description": "Lifecycle state originally read from GitHub."
+          },
+          "value": {
+            "type": "string",
+            "pattern": "^(open|closed)$",
+            "description": "Desired lifecycle state."
+          }
+        },
+        "description": "The original and requested lifecycle state."
       },
       "IssueSummary": {
         "type": "object",

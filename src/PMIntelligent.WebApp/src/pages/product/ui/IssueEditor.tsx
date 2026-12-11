@@ -1,16 +1,67 @@
-import { Button, Input } from "glisse";
+import { Button, Checkbox, Input, SegmentedControl } from "glisse";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { productErrorMessage } from "../../../entities/product";
-import { editIssue, type IssueDetail, type IssueEditConflict } from "../../../shared/api";
+import {
+  editIssue,
+  getIssueEditOptions,
+  type IssueDetail,
+  type IssueEditConflict,
+  type IssueEditOptions,
+  type IssueState,
+} from "../../../shared/api";
 
-type IssueText = { title: string; description: string };
+const stateLabels = { open: "Открыта", closed: "Закрыта" } satisfies Record<IssueState, string>;
+const selectionFields = { labels: "Метки", assignees: "Исполнители" };
+const selectionKeys = ["labels", "assignees"] as const;
 
-function issueText(issue: IssueDetail): IssueText {
-  return { title: issue.title, description: issue.description ?? "" };
+function issueFields(issue: IssueDetail) {
+  return {
+    title: issue.title,
+    description: issue.description ?? "",
+    state: issue.state,
+    labels: issue.labels ?? [],
+    assignees: issue.assignees ?? [],
+  };
 }
 
-function fieldChange(original: string, value: string) {
-  return value === original ? undefined : { original, value };
+const sameValue = <T,>(left: T, right: T) => left === right;
+
+function sameSelection(left: string[], right: string[]) {
+  const selected = new Set(left.map((value) => value.toLowerCase()));
+  return left.length === right.length && right.every((value) => selected.has(value.toLowerCase()));
+}
+
+function fieldChange<T>(original: T, value: T, equal = sameValue<T>) {
+  return equal(original, value) ? undefined : { original, value };
+}
+
+function resolveField<T>(
+  choice: FormDataEntryValue | null,
+  base: T,
+  draft: T,
+  current: T,
+  equal = sameValue<T>,
+) {
+  return choice === "github" || equal(base, draft) ? current : draft;
+}
+
+function mergeConfirmedEdit(
+  original: IssueDetail,
+  draft: ReturnType<typeof issueFields>,
+  current: IssueDetail,
+) {
+  const confirmed = issueFields(current);
+  return {
+    ...original,
+    title: confirmed.title === draft.title ? current.title : original.title,
+    description:
+      confirmed.description === draft.description ? current.description : original.description,
+    state: confirmed.state === draft.state ? current.state : original.state,
+    labels: sameSelection(confirmed.labels, draft.labels) ? current.labels : original.labels,
+    assignees: sameSelection(confirmed.assignees, draft.assignees)
+      ? current.assignees
+      : original.assignees,
+  };
 }
 
 export default function IssueEditor({
@@ -23,15 +74,19 @@ export default function IssueEditor({
   onClose: (issue: IssueDetail, saved: boolean) => void;
 }) {
   const [baseIssue, setBaseIssue] = useState(issue);
-  const [draft, setDraft] = useState(() => issueText(issue));
+  const [draft, setDraft] = useState(() => issueFields(issue));
   const [conflict, setConflict] = useState<IssueEditConflict>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [options, setOptions] = useState<IssueEditOptions>();
+  const [optionsError, setOptionsError] = useState("");
+  const [optionsAttempt, setOptionsAttempt] = useState(0);
   const titleId = useId();
   const descriptionId = useId();
   const titleField = useRef<HTMLInputElement>(null);
   const conflictHeading = useRef<HTMLHeadingElement>(null);
-  const base = issueText(baseIssue);
+  const latestIssue = useRef(issue);
+  const base = issueFields(baseIssue);
 
   useEffect(() => {
     titleField.current?.focus();
@@ -41,6 +96,21 @@ export default function IssueEditor({
     if (conflict) conflictHeading.current?.focus();
   }, [conflict]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    const fallback = "Не удалось загрузить доступные метки и исполнителей.";
+    getIssueEditOptions(id, { signal: controller.signal })
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        if (response.status === 200) setOptions(response.data);
+        else setOptionsError(productErrorMessage(response, fallback));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOptionsError(fallback);
+      });
+    return () => controller.abort();
+  }, [id, optionsAttempt]);
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
@@ -49,16 +119,30 @@ export default function IssueEditor({
     let values = draft;
     if (conflict) {
       const choices = new FormData(event.currentTarget);
-      original = issueText(conflict.current);
+      original = issueFields(conflict.current);
       values = {
-        title:
-          choices.get("title") === "github" || draft.title === base.title
-            ? original.title
-            : draft.title,
-        description:
-          choices.get("description") === "github" || draft.description === base.description
-            ? original.description
-            : draft.description,
+        title: resolveField(choices.get("title"), base.title, draft.title, original.title),
+        description: resolveField(
+          choices.get("description"),
+          base.description,
+          draft.description,
+          original.description,
+        ),
+        state: resolveField(choices.get("state"), base.state, draft.state, original.state),
+        labels: resolveField(
+          choices.get("labels"),
+          base.labels,
+          draft.labels,
+          original.labels,
+          sameSelection,
+        ),
+        assignees: resolveField(
+          choices.get("assignees"),
+          base.assignees,
+          draft.assignees,
+          original.assignees,
+          sameSelection,
+        ),
       };
       setBaseIssue(conflict.current);
       setDraft(values);
@@ -67,8 +151,11 @@ export default function IssueEditor({
 
     const title = fieldChange(original.title, values.title);
     const description = fieldChange(original.description, values.description);
-    if (!title && !description) {
-      onClose(conflict?.current ?? baseIssue, false);
+    const state = fieldChange(original.state, values.state);
+    const labels = fieldChange(original.labels, values.labels, sameSelection);
+    const assignees = fieldChange(original.assignees, values.assignees, sameSelection);
+    if (!title && !description && !state && !labels && !assignees) {
+      onClose(latestIssue.current, false);
       return;
     }
     if (title && !title.value.trim()) {
@@ -81,17 +168,30 @@ export default function IssueEditor({
     setSaving(true);
     const fallback = "Не удалось сохранить задачу.";
     try {
-      const response = await editIssue(id, issue.number, { title, description });
+      const response = await editIssue(id, issue.number, {
+        title,
+        description,
+        state,
+        labels,
+        assignees,
+      });
       if (response.status === 200) onClose(response.data, true);
       else if (response.status === 409 && response.data.code === "issueEditConflict") {
+        latestIssue.current = response.data.current;
         setConflict(response.data);
       } else if (response.status === 403) {
         setError("У вас нет прав редактировать эту задачу.");
       } else if (response.status === 422) {
+        if (response.data.current) {
+          latestIssue.current = response.data.current;
+          setBaseIssue(
+            mergeConfirmedEdit(conflict?.current ?? baseIssue, values, response.data.current),
+          );
+        }
         setError(
           response.data.code === "issueEditingUnavailable"
             ? "Редактирование задач доступно для продуктов с подключением к GitHub."
-            : "GitHub отклонил изменения. Проверьте заголовок и описание.",
+            : "GitHub не подтвердил все изменения. Проверьте значения полей и права токена.",
         );
       } else setError(productErrorMessage(response, fallback));
     } catch {
@@ -125,6 +225,26 @@ export default function IssueEditor({
               draft={draft.description}
             />
           )}
+          {conflict.stateChanged && (
+            <ConflictField
+              name="state"
+              label="Состояние"
+              current={stateLabels[conflict.current.state]}
+              draft={stateLabels[draft.state]}
+            />
+          )}
+          {selectionKeys.map(
+            (key) =>
+              conflict[`${key}Changed`] && (
+                <ConflictField
+                  key={key}
+                  name={key}
+                  label={selectionFields[key]}
+                  current={conflict.current[key] ?? []}
+                  draft={draft[key]}
+                />
+              ),
+          )}
         </>
       ) : (
         <>
@@ -145,6 +265,48 @@ export default function IssueEditor({
             disabled={saving}
             onChange={(event) => setDraft({ ...draft, description: event.target.value })}
           />
+          <SegmentedControl
+            aria-label="Состояние задачи"
+            items={[
+              { value: "open", label: stateLabels.open },
+              { value: "closed", label: stateLabels.closed },
+            ]}
+            value={draft.state}
+            inert={saving}
+            onValueChange={(state) => {
+              if (state === "open" || state === "closed")
+                setDraft((value) => ({ ...value, state }));
+            }}
+          />
+          {options ? (
+            selectionKeys.map((key) => (
+              <IssueSelection
+                key={key}
+                label={selectionFields[key]}
+                options={options[key]}
+                original={base[key]}
+                selected={draft[key]}
+                disabled={saving}
+                onChange={(selected) => setDraft((value) => ({ ...value, [key]: selected }))}
+              />
+            ))
+          ) : optionsError ? (
+            <div className="access-controls">
+              <output>{optionsError}</output>
+              <Button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setOptionsError("");
+                  setOptionsAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Повторить загрузку
+              </Button>
+            </div>
+          ) : (
+            <output>Загружаем метки и исполнителей…</output>
+          )}
         </>
       )}
       {error && <p role="alert">{error}</p>}
@@ -152,15 +314,56 @@ export default function IssueEditor({
         <Button type="submit" variant="filled" loading={saving}>
           {conflict ? "Сохранить выбранное" : "Сохранить"}
         </Button>
-        <Button
-          type="button"
-          disabled={saving}
-          onClick={() => onClose(conflict?.current ?? baseIssue, false)}
-        >
+        <Button type="button" disabled={saving} onClick={() => onClose(latestIssue.current, false)}>
           Отмена
         </Button>
       </div>
     </form>
+  );
+}
+
+function IssueSelection({
+  label,
+  options,
+  original,
+  selected,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  options: string[];
+  original: string[];
+  selected: string[];
+  disabled: boolean;
+  onChange: (selected: string[]) => void;
+}) {
+  const selectedByName = new Map(selected.map((value) => [value.toLowerCase(), value]));
+  const choices = [
+    ...new Map(
+      [...options, ...original, ...selected].map((value) => [value.toLowerCase(), value]),
+    ).values(),
+  ];
+  return (
+    <fieldset className="issue-selection" disabled={disabled}>
+      <legend>{label}</legend>
+      {choices.length === 0 && <p>Нет доступных вариантов.</p>}
+      {choices.map((value) => (
+        <label key={value} className="issue-option">
+          <Checkbox
+            disabled={disabled}
+            checked={selectedByName.has(value.toLowerCase())}
+            onCheckedChange={(checked) =>
+              onChange(
+                checked
+                  ? [...selected, value]
+                  : selected.filter((item) => item.toLowerCase() !== value.toLowerCase()),
+              )
+            }
+          />
+          {value}
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -172,20 +375,38 @@ function ConflictField({
 }: {
   name: string;
   label: string;
-  current: string;
-  draft: string;
+  current: string | string[];
+  draft: string | string[];
 }) {
+  const currentId = useId();
+  const draftId = useId();
   return (
     <fieldset>
       <legend>{label}</legend>
       <label>
-        <input type="radio" name={name} value="github" required /> Версия из GitHub
+        <input type="radio" name={name} value="github" aria-describedby={currentId} required />{" "}
+        Версия из GitHub
       </label>
-      <p className="issue-description">{current || "Пусто"}</p>
+      <ConflictValue id={currentId} value={current} />
       <label>
-        <input type="radio" name={name} value="draft" required /> Мой черновик
+        <input type="radio" name={name} value="draft" aria-describedby={draftId} required /> Мой
+        черновик
       </label>
-      <p className="issue-description">{draft || "Пусто"}</p>
+      <ConflictValue id={draftId} value={draft} />
     </fieldset>
+  );
+}
+
+function ConflictValue({ id, value }: { id: string; value: string | string[] }) {
+  return Array.isArray(value) && value.length ? (
+    <ul id={id}>
+      {value.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  ) : (
+    <p id={id} className="issue-description">
+      {typeof value === "string" && value ? value : "Пусто"}
+    </p>
   );
 }

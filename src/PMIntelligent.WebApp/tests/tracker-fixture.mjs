@@ -12,6 +12,8 @@ const editableIssue = {
   title: "Уточнить релиз",
   state: "open",
   body: "Исходное описание.",
+  labels: [{ name: "bug" }],
+  assignees: [{ login: "alice" }],
 };
 const gitlabIssues = [
   "/api/v4/projects/pm%2Fplatform%2Fcloud/issues",
@@ -64,12 +66,26 @@ createServer(async (request, response) => {
       }
       let raw = "";
       for await (const chunk of request) raw += chunk;
-      const { title, body } = JSON.parse(raw);
+      const { title, body, state, labels, assignees } = JSON.parse(raw);
+      const ignoreMetadata = body === "Частично применённая правка.";
       if (typeof title === "string") editableIssue.title = title;
       if (typeof body === "string") editableIssue.body = body;
+      if (state === "open" || state === "closed") editableIssue.state = state;
+      if (!ignoreMetadata && Array.isArray(labels))
+        editableIssue.labels = labels.map((name) => ({ name }));
+      if (!ignoreMetadata && Array.isArray(assignees))
+        editableIssue.assignees = assignees.map((login) => ({ login }));
     }
     data = {
-      [githubIssues]: [issue, editableIssue],
+      [githubIssues]: [issue, editableIssue].filter(
+        (item) => item.state === (searchParams.get("state") ?? "open"),
+      ),
+      "/repos/MeNn13/pm-intelligent/labels": [
+        { name: "bug" },
+        { name: "enhancement" },
+        { name: "review" },
+      ],
+      "/repos/MeNn13/pm-intelligent/assignees": [{ login: "alice" }, { login: "bob" }],
       [`${githubIssues}/7`]: issue,
       [`${githubIssues}/8`]: editableIssue,
     }[pathname];

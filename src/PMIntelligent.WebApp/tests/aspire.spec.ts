@@ -83,18 +83,38 @@ test("GitHub issue editor keeps drafts, resolves conflicts and confirms the trac
 
   const title = page.getByLabel("Заголовок");
   const description = page.getByLabel("Описание");
+  const state = (name: string) => page.getByRole("radio", { name, exact: true });
+  const label = (name: string) =>
+    page.getByRole("group", { name: "Метки" }).getByRole("checkbox", { name, exact: true });
+  const assignee = (name: string) =>
+    page.getByRole("group", { name: "Исполнители" }).getByRole("checkbox", { name, exact: true });
   const save = page.getByRole("button", { name: "Сохранить", exact: true });
+  const readTracker = async () => {
+    const response = await request.get(trackerIssue, { headers: writer });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
 
   await connect("fixture-read-token", "Подключение для чтения");
   await title.fill("Черновик при отказе");
+  await state("Открыта").press("ArrowRight");
+  await label("enhancement").press("Space");
+  await assignee("bob").press("Space");
   await save.press("Enter");
   await expect(page.getByRole("alert")).toContainText("права токена");
   await expect(title).toHaveValue("Черновик при отказе");
-  expect((await (await request.get(trackerIssue, { headers: writer })).json()).title).toBe(
-    "Уточнить релиз",
-  );
+  await expect(state("Закрыта")).toBeChecked();
+  await expect(label("enhancement")).toBeChecked();
+  await expect(assignee("bob")).toBeChecked();
+  expect(await readTracker()).toMatchObject({
+    title: "Уточнить релиз",
+    state: "open",
+    labels: [{ name: "bug" }],
+    assignees: [{ login: "alice" }],
+  });
 
   await connect("fixture-write-token", "Подключение для записи");
+  await expect(label("bug")).toBeChecked();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await title.fill("Черновик заголовка");
   await description.fill("Новое описание.");
@@ -119,6 +139,77 @@ test("GitHub issue editor keeps drafts, resolves conflicts and confirms the trac
     title: "Черновик заголовка",
     body: "Новое описание.",
   });
+
+  await page.getByRole("button", { name: "Редактировать задачу" }).press("Enter");
+  await state("Открыта").press("ArrowRight");
+  await label("bug").press("Space");
+  await label("enhancement").press("Space");
+  await assignee("alice").press("Space");
+  await assignee("bob").press("Space");
+  const metadataEdit = await request.patch(trackerIssue, {
+    headers: writer,
+    data: { labels: ["review"], assignees: [] },
+  });
+  expect(metadataEdit.ok()).toBe(true);
+
+  await save.press("Enter");
+  await expect(page.getByRole("heading", { name: "Задача изменилась в GitHub" })).toBeFocused();
+  const labelConflict = page.getByRole("group", { name: "Метки" });
+  await expect(labelConflict.getByText("review", { exact: true })).toBeVisible();
+  await expect(labelConflict.getByText("enhancement", { exact: true })).toBeVisible();
+  await labelConflict.getByRole("radio", { name: "Мой черновик" }).press("Space");
+  const assigneeConflict = page.getByRole("group", { name: "Исполнители" });
+  await expect(assigneeConflict.getByText("bob", { exact: true })).toBeVisible();
+  await assigneeConflict.getByRole("radio", { name: "Мой черновик" }).press("Space");
+  expect((await readTracker()).state).toBe("open");
+  await page.getByRole("button", { name: "Сохранить выбранное" }).press("Enter");
+  await expect(page.getByText("Изменения сохранены в GitHub.")).toBeVisible();
+  expect(await readTracker()).toMatchObject({
+    state: "closed",
+    labels: [{ name: "enhancement" }],
+    assignees: [{ login: "bob" }],
+  });
+
+  await page.getByRole("link", { name: "Задачи", exact: true }).press("Enter");
+  await expect(page.getByRole("link", { name: /^#7 / })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^#8 / })).toHaveCount(0);
+  await state("Открытые").press("ArrowRight");
+  await page.getByRole("link", { name: /^#8 / }).press("Enter");
+  await page.getByRole("button", { name: "Редактировать задачу" }).press("Enter");
+  await state("Закрыта").press("ArrowLeft");
+  await label("enhancement").press("Space");
+  await assignee("bob").press("Space");
+  await save.press("Enter");
+  await expect(page.getByText("Изменения сохранены в GitHub.")).toBeVisible();
+  expect(await readTracker()).toMatchObject({ state: "open", labels: [], assignees: [] });
+
+  await page.getByRole("button", { name: "Редактировать задачу" }).press("Enter");
+  await description.fill("Частично применённая правка.");
+  await label("bug").press("Space");
+  await assignee("alice").press("Space");
+  await save.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("GitHub не подтвердил все изменения");
+  await expect(label("bug")).toBeChecked();
+  await expect(assignee("alice")).toBeChecked();
+  expect(await readTracker()).toMatchObject({
+    body: "Частично применённая правка.",
+    labels: [],
+    assignees: [],
+  });
+  const externalDescription = await request.patch(trackerIssue, {
+    headers: writer,
+    data: { body: "Описание уточнено в GitHub." },
+  });
+  expect(externalDescription.ok()).toBe(true);
+  await save.press("Enter");
+  await expect(page.getByText("Изменения сохранены в GitHub.")).toBeVisible();
+  expect(await readTracker()).toMatchObject({
+    body: "Описание уточнено в GitHub.",
+    labels: [{ name: "bug" }],
+    assignees: [{ login: "alice" }],
+  });
+  await page.getByRole("link", { name: "Задачи", exact: true }).press("Enter");
+  await expect(page.getByRole("link", { name: /^#8 / })).toBeVisible();
 });
 
 for (const repositoryUrl of [

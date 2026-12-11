@@ -314,6 +314,14 @@ function IssueDetails({
       ) : (
         <>
           <p className="issue-description">{issue.description || "У задачи нет описания."}</p>
+          {github && (
+            <dl>
+              <dt>Метки</dt>
+              <dd>{issue.labels?.join(", ") || "Нет меток"}</dd>
+              <dt>Исполнители</dt>
+              <dd>{issue.assignees?.join(", ") || "Нет исполнителей"}</dd>
+            </dl>
+          )}
           {canEdit && github && (
             <Button
               onClick={() => {

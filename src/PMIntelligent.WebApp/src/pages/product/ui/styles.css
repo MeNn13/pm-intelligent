@@ -24,6 +24,20 @@
   font: inherit;
 }
 
+.issue-selection {
+  display: grid;
+  gap: 0.25rem;
+  max-block-size: 14rem;
+  min-inline-size: 0;
+  overflow: auto;
+}
+
+.issue-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .access-form {
   display: grid;
   gap: 0.5rem;

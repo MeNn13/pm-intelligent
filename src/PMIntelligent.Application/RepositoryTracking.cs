@@ -16,8 +16,14 @@ public interface IRepositoryIssues
 
 public interface IGitHubIssues : IRepositoryIssues
 {
-    Task<RepositoryIssue> EditAsync(RepositoryValueObject repository, string token, int number, string? title,
-        string? description, CancellationToken cancellationToken);
+    Task<RepositoryIssueOptions> GetEditOptionsAsync(RepositoryValueObject repository, string token,
+        CancellationToken cancellationToken);
+
+    Task<bool> AreEditSelectionsAvailableAsync(RepositoryValueObject repository, string token, IssueEdits changes,
+        CancellationToken cancellationToken);
+
+    Task<RepositoryIssue> EditAsync(RepositoryValueObject repository, string token, int number, IssueEdits changes,
+        CancellationToken cancellationToken);
 }
 public interface IGitLabIssues : IRepositoryIssues;
 
@@ -29,7 +35,9 @@ public interface IConnectionTokens
 
 public sealed record RepositoryIssueSummary(int Number, string Title);
 public sealed record RepositoryIssuePage(IReadOnlyList<RepositoryIssueSummary> Issues, bool HasNextPage);
-public sealed record RepositoryIssue(int Number, string Title, string? Description, bool IsOpen, string Url);
+public sealed record RepositoryIssue(int Number, string Title, string? Description, bool IsOpen, string Url,
+    IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? Assignees = null);
+public sealed record RepositoryIssueOptions(IReadOnlyList<string> Labels, IReadOnlyList<string> Assignees);
 
 public sealed class RepositoryRequestException(HttpStatusCode status, bool rateLimited) : Exception
 {
@@ -49,9 +57,19 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
         RequestAsync(repository, () => TrackerFor(repository).GetAsync(repository, token, number, cancellationToken),
             IssueOperation.Get, cancellationToken);
 
+    public Task<Result<RepositoryIssueOptions>> GetGitHubEditOptionsAsync(RepositoryValueObject repository, string token,
+        CancellationToken cancellationToken) =>
+        RequestAsync(repository, () => github.GetEditOptionsAsync(repository, token, cancellationToken),
+            IssueOperation.List, cancellationToken);
+
+    public Task<Result<bool>> AreGitHubEditSelectionsAvailableAsync(RepositoryValueObject repository, string token,
+        IssueEdits changes, CancellationToken cancellationToken) =>
+        RequestAsync(repository, () => github.AreEditSelectionsAvailableAsync(repository, token, changes, cancellationToken),
+            IssueOperation.List, cancellationToken);
+
     public Task<Result<RepositoryIssue>> EditGitHubAsync(RepositoryValueObject repository, string token, int number,
-        string? title, string? description, CancellationToken cancellationToken) =>
-        RequestAsync(repository, () => github.EditAsync(repository, token, number, title, description, cancellationToken),
+        IssueEdits changes, CancellationToken cancellationToken) =>
+        RequestAsync(repository, () => github.EditAsync(repository, token, number, changes, cancellationToken),
             IssueOperation.Edit, cancellationToken);
 
     private IRepositoryIssues TrackerFor(RepositoryValueObject repository) =>
