@@ -42,23 +42,23 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
     public Task<Result<RepositoryIssuePage>> ListAsync(RepositoryValueObject repository, string token, string state,
         int page, CancellationToken cancellationToken) =>
         RequestAsync(repository, () => TrackerFor(repository).ListAsync(repository, token, state, page, cancellationToken),
-            cancellationToken);
+            IssueOperation.List, cancellationToken);
 
     public Task<Result<RepositoryIssue?>> GetAsync(RepositoryValueObject repository, string token, int number,
         CancellationToken cancellationToken) =>
         RequestAsync(repository, () => TrackerFor(repository).GetAsync(repository, token, number, cancellationToken),
-            cancellationToken, readingIssue: true);
+            IssueOperation.Get, cancellationToken);
 
     public Task<Result<RepositoryIssue>> EditGitHubAsync(RepositoryValueObject repository, string token, int number,
         string? title, string? description, CancellationToken cancellationToken) =>
         RequestAsync(repository, () => github.EditAsync(repository, token, number, title, description, cancellationToken),
-            cancellationToken, editingIssue: true);
+            IssueOperation.Edit, cancellationToken);
 
     private IRepositoryIssues TrackerFor(RepositoryValueObject repository) =>
         repository.Provider == RepositoryProvider.GitHub ? github : gitlab;
 
     private static async Task<Result<T>> RequestAsync<T>(RepositoryValueObject repository, Func<Task<T>> request,
-        CancellationToken cancellationToken, bool readingIssue = false, bool editingIssue = false)
+        IssueOperation operation, CancellationToken cancellationToken)
     {
         try
         {
@@ -69,9 +69,9 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
             var failure = error.Status switch
             {
                 _ when error.RateLimited => CatalogFailureKind.TrackerRateLimited,
-                HttpStatusCode.NotFound or HttpStatusCode.Gone when readingIssue => CatalogFailureKind.NotFound,
+                HttpStatusCode.NotFound or HttpStatusCode.Gone when operation == IssueOperation.Get => CatalogFailureKind.NotFound,
                 HttpStatusCode.Unauthorized => CatalogFailureKind.InvalidTrackerToken,
-                HttpStatusCode.UnprocessableEntity or HttpStatusCode.BadRequest when editingIssue
+                HttpStatusCode.UnprocessableEntity or HttpStatusCode.BadRequest when operation == IssueOperation.Edit
                     => CatalogFailureKind.TrackerIssueEditRejected,
                 HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Gone
                     => CatalogFailureKind.TrackerRepositoryUnavailable,
@@ -84,5 +84,12 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
         {
             return Result.Fail<T>(new CatalogFailure(CatalogFailureKind.TrackerUnavailable, repository.Provider));
         }
+    }
+
+    private enum IssueOperation
+    {
+        List,
+        Get,
+        Edit
     }
 }

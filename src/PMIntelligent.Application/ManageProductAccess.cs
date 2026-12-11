@@ -6,10 +6,15 @@ namespace PMIntelligent.Application;
 
 public sealed record ProductMembership(EmployeeEntity Employee, ProductRole Role);
 
+public interface IProductAccessTransaction
+{
+    Task<T> ExecuteAsync<T>(Guid productId, Func<Task<T>> change, CancellationToken cancellationToken);
+}
+
 public sealed class ManageProductAccess(
     IRepositoryBase<ProductAggregate> products,
     IReadRepositoryBase<EmployeeEntity> employees,
-    IProductTransaction transaction)
+    IProductAccessTransaction transaction)
 {
     public Task<Result<List<ProductMembership>>> ListAsync(Guid productId, Guid actorId, CancellationToken cancellationToken) =>
         WithAdminAsync(productId, actorId, async product =>

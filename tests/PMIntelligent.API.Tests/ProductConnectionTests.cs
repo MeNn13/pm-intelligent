@@ -96,9 +96,12 @@ public sealed class ProductConnectionTests
         using var pullRequest = await editor.PatchAsJsonAsync($"/api/products/{product}/issues/9", change);
         Assert.Equal(HttpStatusCode.NotFound, pullRequest.StatusCode);
 
+        string secondProduct = await CreateProductAsync(editor, "Another product with the same repository");
+        github.WriteDelay = TimeSpan.FromMilliseconds(250);
         var updates = await Task.WhenAll(
             admin.PatchAsJsonAsync(url, new { description = new { original = "", value = "Admin draft" } }),
-            editor.PatchAsJsonAsync(url, new { description = new { original = "", value = "Editor draft" } }));
+            editor.PatchAsJsonAsync($"/api/products/{secondProduct}/issues/8",
+                new { description = new { original = "", value = "Editor draft" } }));
         using var first = updates[0];
         using var second = updates[1];
         var winner = Assert.Single(updates, update => update.StatusCode == HttpStatusCode.OK);
@@ -458,6 +461,7 @@ public sealed class ProductConnectionTests
         public string Title { get; private set; } = "Release";
         public string Description { get; set; } = "Confirm release date";
         public HttpStatusCode? WriteFailure { get; set; }
+        public TimeSpan WriteDelay { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -485,6 +489,7 @@ public sealed class ProductConnectionTests
                     return new HttpResponseMessage(failure);
                 }
                 var patch = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
+                await Task.Delay(WriteDelay, cancellationToken);
                 foreach (var field in patch.EnumerateObject())
                 {
                     switch (field.Name)
