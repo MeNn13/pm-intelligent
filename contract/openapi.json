@@ -612,6 +612,130 @@
             "EmployeeSession": []
           }
         ]
+      },
+      "patch": {
+        "operationId": "editIssue",
+        "summary": "Edit a GitHub issue",
+        "description": "Requires the product editor role. Checks the original values of edited fields against GitHub before writing. A conflict leaves all fields unwritten. Returns the issue confirmed by GitHub.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Product identifier.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Issue number within the repository.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized."
+          },
+          "403": {
+            "description": "Access is forbidden."
+          },
+          "404": {
+            "description": "The server cannot find the requested resource."
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IssueEditConflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProductError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueEditError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditIssueRequest"
+              }
+            }
+          },
+          "description": "The original and requested values of edited fields."
+        },
+        "security": [
+          {
+            "EmployeeSession": []
+          }
+        ]
       }
     },
     "/auth/login": {
@@ -715,6 +839,28 @@
         },
         "description": "The product name and credentials for its GitHub or GitLab repository."
       },
+      "EditIssueRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueTextChange"
+              }
+            ],
+            "description": "A title change. The new title must contain non-whitespace text."
+          },
+          "description": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueTextChange"
+              }
+            ],
+            "description": "A description change."
+          }
+        },
+        "description": "Edits to a GitHub issue. Omit fields that the employee did not edit."
+      },
       "HealthResponse": {
         "type": "object",
         "required": [
@@ -763,6 +909,66 @@
         ],
         "description": "An issue and its original tracker address."
       },
+      "IssueEditConflict": {
+        "type": "object",
+        "required": [
+          "code",
+          "current",
+          "titleChanged",
+          "descriptionChanged"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "issueEditConflict"
+            ],
+            "description": "Stable conflict identifier."
+          },
+          "current": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueDetail"
+              }
+            ],
+            "description": "Fresh issue from GitHub."
+          },
+          "titleChanged": {
+            "type": "boolean",
+            "description": "Whether the edited title no longer matches its original value."
+          },
+          "descriptionChanged": {
+            "type": "boolean",
+            "description": "Whether the edited description no longer matches its original value."
+          }
+        },
+        "description": "GitHub changed at least one of the edited fields since it was read."
+      },
+      "IssueEditError": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueEditErrorCode"
+              }
+            ],
+            "description": "Reason the edit was rejected."
+          }
+        },
+        "description": "An issue edit that the connection or GitHub could not accept."
+      },
+      "IssueEditErrorCode": {
+        "type": "string",
+        "enum": [
+          "issueEditingUnavailable",
+          "githubIssueEditRejected"
+        ],
+        "description": "Stable rejection codes for editing issue text."
+      },
       "IssuePage": {
         "type": "object",
         "required": [
@@ -810,6 +1016,24 @@
           }
         },
         "description": "An issue from the connected repository."
+      },
+      "IssueTextChange": {
+        "type": "object",
+        "required": [
+          "original",
+          "value"
+        ],
+        "properties": {
+          "original": {
+            "type": "string",
+            "description": "Value originally read from GitHub. An absent description is represented as an empty string."
+          },
+          "value": {
+            "type": "string",
+            "description": "Draft value. An empty description clears it."
+          }
+        },
+        "description": "The original and requested values of an edited issue field."
       },
       "ProductAccessError": {
         "type": "object",

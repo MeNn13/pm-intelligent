@@ -61,6 +61,66 @@ test("employee signs in through Keycloak, connects GitHub and opens an issue", a
   await expect(page).toHaveURL(original);
 });
 
+test("GitHub issue editor keeps drafts, resolves conflicts and confirms the tracker write", async ({
+  page,
+  request,
+}) => {
+  const repository = "https://github.com/MeNn13/pm-intelligent";
+  const trackerIssue = "http://127.0.0.1:4174/repos/MeNn13/pm-intelligent/issues/8";
+  const writer = { Authorization: "Bearer fixture-write-token" };
+  await registerEmployee(page);
+
+  async function connect(token: string, name: string) {
+    await page.getByRole("link", { name: "Добавить продукт" }).press("Enter");
+    await page.getByLabel("Название продукта").fill(name);
+    await page.getByLabel("URL репозитория").fill(repository);
+    await page.getByLabel("Токен подключения").fill(token);
+    await page.getByLabel("Токен подключения").press("Enter");
+    await page.getByRole("link", { name: /^#8 / }).press("Enter");
+    await page.getByRole("button", { name: "Редактировать задачу" }).press("Enter");
+    await expect(page.getByLabel("Заголовок")).toBeFocused();
+  }
+
+  const title = page.getByLabel("Заголовок");
+  const description = page.getByLabel("Описание");
+  const save = page.getByRole("button", { name: "Сохранить", exact: true });
+
+  await connect("fixture-read-token", "Подключение для чтения");
+  await title.fill("Черновик при отказе");
+  await save.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("права токена");
+  await expect(title).toHaveValue("Черновик при отказе");
+  expect((await (await request.get(trackerIssue, { headers: writer })).json()).title).toBe(
+    "Уточнить релиз",
+  );
+
+  await connect("fixture-write-token", "Подключение для записи");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await title.fill("Черновик заголовка");
+  await description.fill("Новое описание.");
+  const external = await request.patch(trackerIssue, {
+    headers: writer,
+    data: { title: "Внешний заголовок" },
+  });
+  expect(external.ok()).toBe(true);
+
+  await save.press("Enter");
+  await expect(page.getByRole("heading", { name: "Задача изменилась в GitHub" })).toBeFocused();
+  await expect(page.getByText("Внешний заголовок", { exact: true })).toBeVisible();
+  await expect(page.getByText("Черновик заголовка", { exact: true })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole("radio", { name: "Мой черновик" }).press("Space");
+  await page.getByRole("button", { name: "Сохранить выбранное" }).press("Enter");
+  await expect(page.getByText("Изменения сохранены в GitHub.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "#8 Черновик заголовка" })).toBeVisible();
+  const confirmed = await request.get(trackerIssue, { headers: writer });
+  expect(confirmed.ok()).toBe(true);
+  expect(await confirmed.json()).toMatchObject({
+    title: "Черновик заголовка",
+    body: "Новое описание.",
+  });
+});
+
 for (const repositoryUrl of [
   "https://gitlab.com/pm/platform/cloud",
   "https://git.company.test:8443/tools/gitlab/pm/platform/company",

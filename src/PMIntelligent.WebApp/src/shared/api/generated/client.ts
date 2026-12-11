@@ -39,6 +39,26 @@ export interface CreateProductRequest {
 }
 
 /**
+ * The original and requested values of an edited issue field.
+ */
+export interface IssueTextChange {
+  /** Value originally read from GitHub. An absent description is represented as an empty string. */
+  original: string;
+  /** Draft value. An empty description clears it. */
+  value: string;
+}
+
+/**
+ * Edits to a GitHub issue. Omit fields that the employee did not edit.
+ */
+export interface EditIssueRequest {
+  /** A title change. The new title must contain non-whitespace text. */
+  title?: IssueTextChange;
+  /** A description change. */
+  description?: IssueTextChange;
+}
+
+/**
  * Result of the API process health check.
  */
 export interface HealthResponse {
@@ -77,6 +97,48 @@ export type IssueDetail = IssueSummary & {
   /** Original issue URL in the connected tracker. */
   url: string;
 };
+
+/**
+ * Stable conflict identifier.
+ */
+export type IssueEditConflictCode =
+  (typeof IssueEditConflictCode)[keyof typeof IssueEditConflictCode];
+
+export const IssueEditConflictCode = {
+  issueEditConflict: "issueEditConflict",
+} as const;
+
+/**
+ * GitHub changed at least one of the edited fields since it was read.
+ */
+export interface IssueEditConflict {
+  /** Stable conflict identifier. */
+  code: IssueEditConflictCode;
+  /** Fresh issue from GitHub. */
+  current: IssueDetail;
+  /** Whether the edited title no longer matches its original value. */
+  titleChanged: boolean;
+  /** Whether the edited description no longer matches its original value. */
+  descriptionChanged: boolean;
+}
+
+/**
+ * Stable rejection codes for editing issue text.
+ */
+export type IssueEditErrorCode = (typeof IssueEditErrorCode)[keyof typeof IssueEditErrorCode];
+
+export const IssueEditErrorCode = {
+  issueEditingUnavailable: "issueEditingUnavailable",
+  githubIssueEditRejected: "githubIssueEditRejected",
+} as const;
+
+/**
+ * An issue edit that the connection or GitHub could not accept.
+ */
+export interface IssueEditError {
+  /** Reason the edit was rejected. */
+  code: IssueEditErrorCode;
+}
 
 /**
  * A page of issues from the connected repository.
@@ -836,6 +898,94 @@ export const getIssue = async (
 
   const data: getIssueResponse["data"] = body ? JSON.parse(body) : {};
   return { data, status: res.status, headers: res.headers } as getIssueResponse;
+};
+
+export type editIssueResponse200 = {
+  data: IssueDetail;
+  status: 200;
+};
+
+export type editIssueResponse400 = {
+  data: ProductError;
+  status: 400;
+};
+
+export type editIssueResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type editIssueResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type editIssueResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type editIssueResponse409 = {
+  data: IssueEditConflict | ProductError;
+  status: 409;
+};
+
+export type editIssueResponse415 = {
+  data: ProductError;
+  status: 415;
+};
+
+export type editIssueResponse422 = {
+  data: IssueEditError;
+  status: 422;
+};
+
+export type editIssueResponse502 = {
+  data: ProductError;
+  status: 502;
+};
+
+export type editIssueResponseSuccess = editIssueResponse200 & {
+  headers: Headers;
+};
+export type editIssueResponseError = (
+  | editIssueResponse400
+  | editIssueResponse401
+  | editIssueResponse403
+  | editIssueResponse404
+  | editIssueResponse409
+  | editIssueResponse415
+  | editIssueResponse422
+  | editIssueResponse502
+) & {
+  headers: Headers;
+};
+
+export type editIssueResponse = editIssueResponseSuccess | editIssueResponseError;
+
+export const getEditIssueUrl = (id: string, number: number) => {
+  return `/api/products/${id}/issues/${number}`;
+};
+
+/**
+ * Requires the product editor role. Checks the original values of edited fields against GitHub before writing. A conflict leaves all fields unwritten. Returns the issue confirmed by GitHub.
+ * @summary Edit a GitHub issue
+ */
+export const editIssue = async (
+  id: string,
+  number: number,
+  editIssueRequest: EditIssueRequest,
+  options?: RequestInit,
+): Promise<editIssueResponse> => {
+  const res = await fetch(getEditIssueUrl(id, number), {
+    ...options,
+    ...jsonRequestOptions("PATCH", editIssueRequest, options?.headers),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: editIssueResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as editIssueResponse;
 };
 
 export type loginResponse302 = {

@@ -14,7 +14,11 @@ public interface IRepositoryIssues
         CancellationToken cancellationToken);
 }
 
-public interface IGitHubIssues : IRepositoryIssues;
+public interface IGitHubIssues : IRepositoryIssues
+{
+    Task<RepositoryIssue> EditAsync(RepositoryValueObject repository, string token, int number, string? title,
+        string? description, CancellationToken cancellationToken);
+}
 public interface IGitLabIssues : IRepositoryIssues;
 
 public interface IConnectionTokens
@@ -37,20 +41,28 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
 {
     public Task<Result<RepositoryIssuePage>> ListAsync(RepositoryValueObject repository, string token, string state,
         int page, CancellationToken cancellationToken) =>
-        RequestAsync(repository, tracker => tracker.ListAsync(repository, token, state, page, cancellationToken),
+        RequestAsync(repository, () => TrackerFor(repository).ListAsync(repository, token, state, page, cancellationToken),
             cancellationToken);
 
     public Task<Result<RepositoryIssue?>> GetAsync(RepositoryValueObject repository, string token, int number,
         CancellationToken cancellationToken) =>
-        RequestAsync(repository, tracker => tracker.GetAsync(repository, token, number, cancellationToken),
+        RequestAsync(repository, () => TrackerFor(repository).GetAsync(repository, token, number, cancellationToken),
             cancellationToken, readingIssue: true);
 
-    private async Task<Result<T>> RequestAsync<T>(RepositoryValueObject repository, Func<IRepositoryIssues, Task<T>> request,
-        CancellationToken cancellationToken, bool readingIssue = false)
+    public Task<Result<RepositoryIssue>> EditGitHubAsync(RepositoryValueObject repository, string token, int number,
+        string? title, string? description, CancellationToken cancellationToken) =>
+        RequestAsync(repository, () => github.EditAsync(repository, token, number, title, description, cancellationToken),
+            cancellationToken, editingIssue: true);
+
+    private IRepositoryIssues TrackerFor(RepositoryValueObject repository) =>
+        repository.Provider == RepositoryProvider.GitHub ? github : gitlab;
+
+    private static async Task<Result<T>> RequestAsync<T>(RepositoryValueObject repository, Func<Task<T>> request,
+        CancellationToken cancellationToken, bool readingIssue = false, bool editingIssue = false)
     {
         try
         {
-            return Result.Ok(await request(repository.Provider == RepositoryProvider.GitHub ? github : gitlab));
+            return Result.Ok(await request());
         }
         catch (RepositoryRequestException error)
         {
@@ -59,6 +71,8 @@ public sealed class RepositoryTracking(IGitHubIssues github, IGitLabIssues gitla
                 _ when error.RateLimited => CatalogFailureKind.TrackerRateLimited,
                 HttpStatusCode.NotFound or HttpStatusCode.Gone when readingIssue => CatalogFailureKind.NotFound,
                 HttpStatusCode.Unauthorized => CatalogFailureKind.InvalidTrackerToken,
+                HttpStatusCode.UnprocessableEntity or HttpStatusCode.BadRequest when editingIssue
+                    => CatalogFailureKind.TrackerIssueEditRejected,
                 HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Gone
                     => CatalogFailureKind.TrackerRepositoryUnavailable,
                 _ => CatalogFailureKind.TrackerUnavailable

@@ -7,6 +7,12 @@ const issue = {
   body: "Сотрудник открывает существующую задачу.",
 };
 const githubIssues = "/repos/MeNn13/pm-intelligent/issues";
+const editableIssue = {
+  number: 8,
+  title: "Уточнить релиз",
+  state: "open",
+  body: "Исходное описание.",
+};
 const gitlabIssues = [
   "/api/v4/projects/pm%2Fplatform%2Fcloud/issues",
   "/tools/gitlab/api/v4/projects/pm%2Fplatform%2Fcompany/issues",
@@ -20,16 +26,17 @@ const gitlabClosed = {
   description: "План согласован.",
 };
 
-createServer((request, response) => {
+createServer(async (request, response) => {
   const { pathname, searchParams } = new URL(request.url, "http://127.0.0.1:4174");
   if (pathname === "/") {
     response.end();
     return;
   }
   const gitlab = gitlabIssues.find((path) => pathname === path || pathname.startsWith(`${path}/`));
+  const canWrite = request.headers.authorization === "Bearer fixture-write-token";
   const authorized = gitlab
     ? request.headers["private-token"] === "fixture-read-token"
-    : request.headers.authorization === "Bearer fixture-read-token";
+    : canWrite || request.headers.authorization === "Bearer fixture-read-token";
   if (!authorized) {
     response.writeHead(401).end();
     return;
@@ -50,8 +57,22 @@ createServer((request, response) => {
       }
     }
   } else {
-    data =
-      pathname === githubIssues ? [issue] : pathname === `${githubIssues}/7` ? issue : undefined;
+    if (request.method === "PATCH" && pathname === `${githubIssues}/8`) {
+      if (!canWrite) {
+        response.writeHead(403).end();
+        return;
+      }
+      let raw = "";
+      for await (const chunk of request) raw += chunk;
+      const { title, body } = JSON.parse(raw);
+      if (typeof title === "string") editableIssue.title = title;
+      if (typeof body === "string") editableIssue.body = body;
+    }
+    data = {
+      [githubIssues]: [issue, editableIssue],
+      [`${githubIssues}/7`]: issue,
+      [`${githubIssues}/8`]: editableIssue,
+    }[pathname];
   }
   if (!data) {
     response.writeHead(404).end();

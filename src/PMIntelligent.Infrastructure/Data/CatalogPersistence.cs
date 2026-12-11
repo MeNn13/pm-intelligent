@@ -16,7 +16,7 @@ public static class CatalogPersistence
         _ = services.AddDbContext<CatalogDbContext>(options => options.UseNpgsql(connectionString()));
         _ = services.AddScoped(typeof(IRepositoryBase<>), typeof(EfRepository<>));
         _ = services.AddScoped(typeof(IReadRepositoryBase<>), typeof(EfRepository<>));
-        _ = services.AddScoped<IProductAccessTransaction, ProductAccessTransaction>();
+        _ = services.AddScoped<IProductTransaction, ProductTransaction>();
     }
 
     public static async Task MigrateCatalogAsync(this IServiceProvider services, CancellationToken cancellationToken = default)

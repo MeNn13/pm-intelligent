@@ -1,5 +1,6 @@
 export {
   createProduct,
+  editIssue,
   findProductEmployees,
   getIssue,
   getLoginUrl,
@@ -10,6 +11,8 @@ export {
   revokeProductAccess,
   setProductRole,
   type CatalogProduct,
+  type IssueDetail,
+  type IssueEditConflict,
   type IssueState,
   type ProductAccessErrorCode,
   type ProductConnection,

@@ -13,6 +13,17 @@
   white-space: pre-wrap;
 }
 
+.issue-editor {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.issue-editor textarea {
+  box-sizing: border-box;
+  inline-size: 100%;
+  font: inherit;
+}
+
 .access-form {
   display: grid;
   gap: 0.5rem;

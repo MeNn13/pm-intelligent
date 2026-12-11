@@ -4,12 +4,12 @@ using PMIntelligent.Application;
 
 namespace PMIntelligent.Infrastructure.Data;
 
-internal sealed class ProductAccessTransaction(CatalogDbContext database) : IProductAccessTransaction
+internal sealed class ProductTransaction(CatalogDbContext database) : IProductTransaction
 {
     public async Task<T> ExecuteAsync<T>(Guid productId, Func<Task<T>> change, CancellationToken cancellationToken)
     {
         await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        // Lock the product before loading memberships so each change sees the previous committed roles.
+        // Serialize access changes and issue edits within the product before checking memberships.
         _ = await database.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT id FROM products WHERE id = {productId} FOR UPDATE", cancellationToken);
         var result = await change();
