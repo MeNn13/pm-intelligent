@@ -29,10 +29,12 @@ if (builder.Configuration["Catalog:KeyRingPath"] is { Length: > 0 } keyRingPath)
 }
 builder.Services.AddSingleton<IConnectionTokens, ConnectionTokens>();
 builder.Services.AddScoped<ConnectProduct>();
+builder.Services.AddScoped<ReplaceConnectionToken>();
 builder.Services.AddScoped<ProductIssues>();
 builder.Services.AddScoped<RepositoryTracking>();
 builder.Services.AddScoped<ManageProductAccess>();
 builder.Services.AddScoped<ResolveEmployeeIdentity>();
+// Disable the built-in loggers on tracker clients: Trace can expose credentials in structured header properties.
 builder.Services.AddHttpClient<IGitHubIssues, GitHubIssues>("GitHubIssues", client =>
 {
     var origin = new Uri("https://api.github.com/");
@@ -52,7 +54,7 @@ builder.Services.AddHttpClient<IGitHubIssues, GitHubIssues>("GitHubIssues", clie
 {
     AllowAutoRedirect = false,
     UseCookies = false
-}).RedactLoggedHeaders(["Authorization"]);
+}).RemoveAllLoggers();
 builder.Services.AddSingleton(new GitLabServers(
     builder.Configuration.GetSection("GitLab:AllowedBaseUrls").Get<string[]>() ?? []));
 builder.Services.AddHttpClient<IGitLabIssues, GitLabIssues>("GitLabIssues", client =>
@@ -70,7 +72,7 @@ builder.Services.AddHttpClient<IGitLabIssues, GitLabIssues>("GitLabIssues", clie
 {
     AllowAutoRedirect = false,
     UseCookies = false
-}).RedactLoggedHeaders(["PRIVATE-TOKEN"]);
+}).RemoveAllLoggers();
 builder.Services.AddCatalogPersistence(() => builder.Configuration.GetConnectionString("catalog")
     ?? throw new InvalidOperationException("Missing catalog connection string"));
 builder.Services.AddMemoryCache();

@@ -57,10 +57,42 @@ internal sealed class CreateProductValidator : Validator<CreateProductInput>
                     && (repository.Provider == RepositoryProvider.GitHub || gitlab.Allows(repository)))
                 .WithErrorCode(nameof(ProductErrorCode.InvalidRepositoryUrl));
             _ = RuleFor(input => input.Body!.Token)
-                .Must(token => token?.Trim() is { Length: > 0 and <= 512 } value
-                    && value.All(character => character is >= '!' and <= '~'))
+                .Must(ProductHttp.IsValidConnectionToken)
                 .WithErrorCode(nameof(ProductErrorCode.InvalidToken));
         });
+    }
+}
+
+internal sealed class ReplaceConnectionTokenInput
+{
+    [FromBody]
+    public ReplaceConnectionTokenRequest? Body { get; set; }
+}
+
+internal sealed class ReplaceConnectionTokenValidator : Validator<ReplaceConnectionTokenInput>
+{
+    public ReplaceConnectionTokenValidator()
+    {
+        _ = RuleFor(input => input.Body).NotNull().WithErrorCode(nameof(ProductErrorCode.InvalidRequest)).DependentRules(() =>
+        {
+            _ = RuleFor(input => input.Body!.Token)
+                .Must(token => token is { Length: <= 512 } && ProductHttp.IsValidConnectionToken(token))
+                .WithErrorCode(nameof(ProductErrorCode.InvalidToken));
+        });
+    }
+}
+
+internal sealed class ReplaceConnectionTokenEndpoint : Endpoint<ReplaceConnectionTokenInput, IResult>
+{
+    public override void Configure() => Put("/api/products/{id:guid}/connection");
+
+    public override async Task HandleAsync(ReplaceConnectionTokenInput input, CancellationToken cancellationToken)
+    {
+        var result = await Resolve<ReplaceConnectionToken>().ExecuteAsync(Route<Guid>("id"), ProductHttp.EmployeeId(User),
+            input.Body!.Token.Trim(), cancellationToken);
+        _ = await Send.ResultAsync(result.IsFailed
+            ? ProductHttp.Error(result.Errors[0], invalidConnectionStatus: 422)
+            : Results.NoContent());
     }
 }
 

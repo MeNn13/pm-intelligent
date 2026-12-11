@@ -9,7 +9,7 @@ public sealed class ConnectProduct(IRepositoryBase<ProductAggregate> products, R
     public async Task<Result<ProductAggregate>> ExecuteAsync(Guid employeeId, string name, RepositoryValueObject repository, string token,
         CancellationToken cancellationToken)
     {
-        var access = await tracking.ListAsync(repository, token, "open", 1, cancellationToken);
+        var access = await tracking.VerifyIssueAccessAsync(repository, token, cancellationToken);
         if (access.IsFailed)
         {
             return access.ToResult<ProductAggregate>();

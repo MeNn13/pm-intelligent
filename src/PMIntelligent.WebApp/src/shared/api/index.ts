@@ -9,6 +9,7 @@ export {
   listIssues,
   listProductMemberships,
   listProducts,
+  replaceConnectionToken,
   revokeProductAccess,
   setProductRole,
   type CatalogProduct,

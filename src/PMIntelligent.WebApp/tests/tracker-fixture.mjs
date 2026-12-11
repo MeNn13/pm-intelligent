@@ -34,6 +34,7 @@ const gitlabUsers = [
   { id: 22, username: "bob", state: "active" },
 ];
 const gitlabEditable = new Map(gitlabProjects.map((project) => [project, { ...gitlabClosed }]));
+const expiredTokens = new Set();
 
 createServer(async (request, response) => {
   const { pathname, searchParams } = new URL(request.url, "http://127.0.0.1:4174");
@@ -42,12 +43,21 @@ createServer(async (request, response) => {
     return;
   }
   const gitlab = gitlabProjects.find((path) => pathname.startsWith(`${path}/`));
+  const token = gitlab
+    ? request.headers["private-token"]
+    : request.headers.authorization?.replace(/^Bearer /, "");
+  const rotatableToken = /^fixture-rotation-[a-f0-9-]+$/.test(token ?? "");
+  if (request.method === "POST" && pathname === "/fixture/expire-token" && rotatableToken) {
+    expiredTokens.add(token);
+    response.writeHead(204).end();
+    return;
+  }
   const canWriteGitlab = request.headers["private-token"] === "fixture-write-token";
   const canWrite = request.headers.authorization === "Bearer fixture-write-token";
   const authorized = gitlab
     ? canWriteGitlab || request.headers["private-token"] === "fixture-read-token"
     : canWrite || request.headers.authorization === "Bearer fixture-read-token";
-  if (!authorized) {
+  if (!authorized && !(rotatableToken && !expiredTokens.has(token))) {
     response.writeHead(401).end();
     return;
   }

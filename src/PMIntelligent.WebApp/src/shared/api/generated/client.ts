@@ -323,6 +323,18 @@ export interface ProductMembership {
 }
 
 /**
+ * Replacement credentials for the existing repository connection.
+ */
+export interface ReplaceConnectionTokenRequest {
+  /**
+   * New token with permission to read issues in the connected repository.
+   * @minLength 1
+   * @maxLength 512
+   */
+  token: string;
+}
+
+/**
  * Role to assign to an employee in the product.
  */
 export interface SetProductRoleRequest {
@@ -822,6 +834,95 @@ export const revokeProductAccess = async (
 
   const data: revokeProductAccessResponse["data"] = body ? JSON.parse(body) : undefined;
   return { data, status: res.status, headers: res.headers } as revokeProductAccessResponse;
+};
+
+export type replaceConnectionTokenResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type replaceConnectionTokenResponse400 = {
+  data: ProductError;
+  status: 400;
+};
+
+export type replaceConnectionTokenResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type replaceConnectionTokenResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type replaceConnectionTokenResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type replaceConnectionTokenResponse409 = {
+  data: ProductError;
+  status: 409;
+};
+
+export type replaceConnectionTokenResponse415 = {
+  data: ProductError;
+  status: 415;
+};
+
+export type replaceConnectionTokenResponse422 = {
+  data: ProductError;
+  status: 422;
+};
+
+export type replaceConnectionTokenResponse502 = {
+  data: ProductError;
+  status: 502;
+};
+
+export type replaceConnectionTokenResponseSuccess = replaceConnectionTokenResponse204 & {
+  headers: Headers;
+};
+export type replaceConnectionTokenResponseError = (
+  | replaceConnectionTokenResponse400
+  | replaceConnectionTokenResponse401
+  | replaceConnectionTokenResponse403
+  | replaceConnectionTokenResponse404
+  | replaceConnectionTokenResponse409
+  | replaceConnectionTokenResponse415
+  | replaceConnectionTokenResponse422
+  | replaceConnectionTokenResponse502
+) & {
+  headers: Headers;
+};
+
+export type replaceConnectionTokenResponse =
+  | replaceConnectionTokenResponseSuccess
+  | replaceConnectionTokenResponseError;
+
+export const getReplaceConnectionTokenUrl = (id: string) => {
+  return `/api/products/${id}/connection`;
+};
+
+/**
+ * Requires the product admin role. Validates the new token against the connected repository before saving it.
+ * @summary Replace a product's connection token
+ */
+export const replaceConnectionToken = async (
+  id: string,
+  replaceConnectionTokenRequest: ReplaceConnectionTokenRequest,
+  options?: RequestInit,
+): Promise<replaceConnectionTokenResponse> => {
+  const res = await fetch(getReplaceConnectionTokenUrl(id), {
+    ...options,
+    ...jsonRequestOptions("PUT", replaceConnectionTokenRequest, options?.headers),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: replaceConnectionTokenResponse["data"] = body ? JSON.parse(body) : undefined;
+  return { data, status: res.status, headers: res.headers } as replaceConnectionTokenResponse;
 };
 
 export type listIssuesResponse200 = {

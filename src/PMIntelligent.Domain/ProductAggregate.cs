@@ -19,6 +19,12 @@ public sealed class ProductAggregate
 
     public bool Allows(Guid employeeId, ProductRole minimumRole) => RoleFor(employeeId) >= minimumRole;
 
+    public void ReplaceConnectionToken(string protectedToken)
+    {
+        var connection = Connection ?? throw new InvalidOperationException("The product has no repository connection.");
+        Connection = new RepositoryConnectionValueObject(connection.Repository, protectedToken);
+    }
+
     public bool TryChangeMembership(Guid employeeId, ProductRole? role)
     {
         var membership = FindMembership(employeeId);
