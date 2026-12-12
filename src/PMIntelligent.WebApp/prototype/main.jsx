@@ -398,7 +398,7 @@ function IssueEditor({ issue, onSave, onCancel }) {
           </label>
           <label className="field" htmlFor="edit-description">
             Описание
-            <Glass variant="regular" className="description-field">
+            <Glass variant="clear" className="description-field">
               <textarea
                 id="edit-description"
                 rows={5}
@@ -462,7 +462,7 @@ function IssueDetails({
 }) {
   return (
     <aside aria-label="Выбранная задача">
-      <Glass variant="regular" className="details-pane">
+      <Glass variant="clear" className="details-pane">
         <div className="detail-context">
           <span className="git-reference">
             <GitIcon state={issue.state} /> {product.tracker} · #{issue.number}
@@ -1292,7 +1292,7 @@ function Workspace({
         </Modal.Body>
       </Modal>
       <div className="notice">
-        <Glass variant="regular" className="notice-card" hidden={!notice}>
+        <Glass variant="clear" className="notice-card" hidden={!notice}>
           <output>{notice}</output>
         </Glass>
       </div>

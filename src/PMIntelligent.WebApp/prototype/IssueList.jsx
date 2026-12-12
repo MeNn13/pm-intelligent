@@ -39,7 +39,7 @@ export function IssueList({
   });
   return (
     <section aria-label="Задачи">
-      <Glass variant="regular" className="list-pane">
+      <Glass variant="clear" className="list-pane">
         <div className="filters">
           <TabBar
             aria-label="Состояние задач"

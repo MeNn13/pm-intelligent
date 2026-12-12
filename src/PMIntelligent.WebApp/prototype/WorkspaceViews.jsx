@@ -202,7 +202,7 @@ export function Projects({
                 : []),
             ]}
           >
-            <Glass variant="regular" className="content-card project-card">
+            <Glass className="content-card project-card">
               <div className="project-card-top">
                 <span className={`stamp ${project.color}`} aria-hidden="true">
                   {project.initials}
