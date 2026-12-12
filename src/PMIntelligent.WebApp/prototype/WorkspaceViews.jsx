@@ -16,7 +16,7 @@ import {
   ToolbarTitle,
   useSidebar,
 } from "glisse";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GitIcon, GitProviderIcon } from "./GitIcon.jsx";
 import { gitServices, products as demoProducts, statuses } from "./workspace.js";
@@ -256,10 +256,6 @@ export function Projects({
   );
 }
 
-function completedLastWeek(project) {
-  return project.issues.filter(({ previousSprint, state }) => previousSprint && state === "closed");
-}
-
 function Connection({ project, integration }) {
   return (
     <>
@@ -423,101 +419,32 @@ function ChatQuestion({ message }) {
 
 export function ManagerChat({
   triggerAnchor,
-  project,
-  projects,
+  productName,
+  conversation,
   chatIcon,
   closeIcon,
   onResize,
   taskRequest,
-  canReadTasks,
 }) {
-  const [draft, setDraft] = useState("");
-  const [attachments, setAttachments] = useState([]);
-  const [messages, setMessages] = useState([]);
-  const [pending, setPending] = useState(null);
-  const [progress, setProgress] = useState("");
+  const { draft, attachments, messages, pending, canDiscuss, setDraft, removeTask, send } =
+    conversation;
   const sidebar = useSidebar();
   const open = sidebar.isMobile ? sidebar.openMobile : sidebar.open;
-  const thread = messages.filter((message) => message.project === project.name);
-  const waiting = pending?.project === project.name;
   const log = useRef(null);
   const draftField = useRef(null);
   const handledTask = useRef(null);
-  const addAttachment = useCallback(
-    ({ projectName, issueNumber }) => {
-      const source = projects.find(({ name }) => name === projectName);
-      if (!source?.issues.some(({ number }) => number === issueNumber)) return;
-      setAttachments((current) =>
-        current.some((item) => item.projectName === projectName && item.issueNumber === issueNumber)
-          ? current
-          : [...current, { projectName, issueNumber }],
-      );
-    },
-    [projects],
-  );
-  const attached = attachments.flatMap(({ projectName, issueNumber }) => {
-    const source = projects.find(({ name }) => name === projectName);
-    const issue = source?.issues.find(({ number }) => number === issueNumber);
-    return issue ? [{ projectName, issue }] : [];
-  });
+
   useEffect(() => {
     if (open && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [open, project.name, thread.length, waiting]);
+  }, [open, productName, messages.length, pending]);
 
   useEffect(() => {
     if (!taskRequest || handledTask.current === taskRequest) return;
     handledTask.current = taskRequest;
-    addAttachment(taskRequest);
     if (sidebar.isMobile) sidebar.setOpenMobile(true);
     else sidebar.setOpen(true);
     requestAnimationFrame(() => draftField.current?.focus({ preventScroll: true }));
-  }, [taskRequest, sidebar, addAttachment]);
-
-  useEffect(() => {
-    if (!pending) return;
-    const timers = [
-      setTimeout(() => setProgress("Сверяю задачи проекта"), 850),
-      setTimeout(() => setProgress("Готовлю ответ"), 1750),
-      setTimeout(() => {
-        setMessages((current) => [...current, pending]);
-        setPending(null);
-      }, 2700),
-    ];
-    return () => timers.forEach(clearTimeout);
-  }, [pending]);
-
-  function send(text) {
-    const question =
-      text.trim() || (attached.length ? "Предложи следующий шаг по этим задачам" : "");
-    if (!question || pending) return;
-    const closed = completedLastWeek(project);
-    const openIssue = project.issues.find(({ state }) => state === "open");
-    const answer = attached.length
-      ? attached
-          .map(
-            ({ projectName, issue }) =>
-              `${projectName} #${issue.number} «${issue.title}» — ${statuses[issue.state].toLowerCase()}. ${issue.state === "closed" ? "Проверьте, где команда использует результат." : "Уточните критерии готовности и зависимости перед планированием."}`,
-          )
-          .join("\n\n")
-      : !canReadTasks
-        ? "У вас нет разрешения на просмотр задач этого проекта."
-        : /итог|спринт|недел/i.test(question)
-          ? closed.length
-            ? `За прошлую неделю завершены задачи: ${closed.map(({ title }) => `«${title}»`).join(", ")}.`
-            : "За прошлую неделю у этого проекта нет завершённых задач в демо-данных."
-          : openIssue
-            ? `Предлагаю обсудить #${openIssue.number} «${openIssue.title}» на планировании. Уточните, кого затрагивает задача и какой результат нужен команде.`
-            : "У проекта пока нет открытых задач для обсуждения.";
-    setProgress("Читаю запрос");
-    setPending({
-      project: project.name,
-      question,
-      tasks: attached,
-      answer,
-    });
-    setDraft("");
-    setAttachments([]);
-  }
+  }, [taskRequest, sidebar]);
 
   return (
     <>
@@ -545,7 +472,7 @@ export function ManagerChat({
           <Toolbar
             aria-label="Управление чатом"
             items={[
-              <ToolbarTitle key="title" title="ИИ-менеджер" />,
+              <ToolbarTitle key="title" title="ИИ-менеджер" subtitle={productName} />,
               "spacer",
               <Button
                 key="close"
@@ -559,27 +486,28 @@ export function ManagerChat({
         </SidebarHeader>
         <SidebarContent className="manager-content">
           <ScrollArea className="chat-log" ref={log} role="log" aria-label="Сообщения">
-            {thread.map((message, index) => (
+            {!canDiscuss && <p>У вас нет разрешения на просмотр задач этого проекта.</p>}
+            {messages.map((message, index) => (
               <div className="chat-turn" key={index}>
                 <ChatQuestion message={message} />
                 <p className="chat-answer">{message.answer}</p>
               </div>
             ))}
-            {waiting && (
+            {pending && (
               <div className="chat-turn">
                 <ChatQuestion message={pending} />
                 <output className="chat-thinking">
                   <Spinner size="sm" aria-hidden="true" />
-                  {progress}
+                  {pending.progress}
                 </output>
               </div>
             )}
           </ScrollArea>
         </SidebarContent>
         <SidebarFooter>
-          {attached.length > 0 && (
+          {attachments.length > 0 && (
             <ul className="chat-attachments" aria-label="Прикреплённые задачи">
-              {attached.map(({ projectName, issue }) => (
+              {attachments.map(({ projectName, issue }) => (
                 <li key={`${projectName}/${issue.number}`}>
                   <GitIcon state={issue.state} />
                   <div className="chat-attachment-label">
@@ -592,24 +520,25 @@ export function ManagerChat({
                     size="sm"
                     icon={closeIcon}
                     aria-label={`Убрать задачу #${issue.number}`}
-                    onClick={() =>
-                      setAttachments((current) =>
-                        current.filter(
-                          (item) =>
-                            item.projectName !== projectName || item.issueNumber !== issue.number,
-                        ),
-                      )
-                    }
+                    onClick={() => removeTask(issue.number)}
                   />
                 </li>
               ))}
             </ul>
           )}
           <div className="chat-prompts">
-            <Button size="sm" disabled={!!pending} onClick={() => send("Подведи итоги спринта")}>
+            <Button
+              size="sm"
+              disabled={!canDiscuss || !!pending}
+              onClick={() => send("Подведи итоги спринта")}
+            >
               Подведи итоги спринта
             </Button>
-            <Button size="sm" disabled={!!pending} onClick={() => send("Что взять в работу?")}>
+            <Button
+              size="sm"
+              disabled={!canDiscuss || !!pending}
+              onClick={() => send("Что взять в работу?")}
+            >
               Что взять в работу?
             </Button>
           </div>
@@ -625,13 +554,14 @@ export function ManagerChat({
               aria-label="Сообщение ИИ-менеджеру"
               placeholder="Написать сообщение…"
               value={draft}
+              disabled={!canDiscuss}
               onValueChange={setDraft}
             />
             <Button
               size="sm"
               type="submit"
               variant="filled"
-              disabled={(!draft.trim() && !attached.length) || !!pending}
+              disabled={!canDiscuss || (!draft.trim() && !attachments.length) || !!pending}
             >
               Отправить
             </Button>

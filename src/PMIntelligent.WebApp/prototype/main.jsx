@@ -53,6 +53,7 @@ import {
 } from "./workspace.js";
 import { ManagerChat, Projects, Settings } from "./WorkspaceViews.jsx";
 import { createProduct } from "./productCreation.js";
+import { useTaskDialogue } from "./taskDialogue.js";
 import { changeNavigation, createNavigation } from "./taskNavigation.js";
 import { ParticipationSettings } from "./ParticipationSettings.jsx";
 import {
@@ -768,10 +769,13 @@ function App() {
       )}
       {canEnter && (
         <div hidden={provider === "password"}>
-          <Workspace
-            key={JSON.stringify([account.id, participation.role])}
+          <WorkspaceSession
+            key={JSON.stringify([workspaceKey, account.id])}
             themeControl={themeControl}
             participation={participation}
+            readParticipation={() =>
+              getParticipation(readStorage(workspaceKey) ?? data, account.id)
+            }
             account={account}
             data={data}
             onChange={updateWorkspace}
@@ -807,6 +811,17 @@ function App() {
   );
 }
 
+function WorkspaceSession({ readParticipation, ...props }) {
+  const taskDialogue = useTaskDialogue(props.participation, readParticipation);
+  return (
+    <Workspace
+      {...props}
+      key={JSON.stringify(props.participation.role)}
+      taskDialogue={taskDialogue}
+    />
+  );
+}
+
 function Workspace({
   themeControl,
   account,
@@ -821,6 +836,7 @@ function Workspace({
   onSignOut,
   onPassword,
   passwordChanged,
+  taskDialogue,
 }) {
   const { connections } = data;
   const { isAdmin, products, taskProducts, assistantProducts, canEdit, canAskAbout } =
@@ -857,11 +873,16 @@ function Workspace({
   const canReadProduct = taskProducts.includes(product);
   const assistantContext =
     view === "allIssues" && inlineDetails ? (taskProduct ?? product) : product;
-  const assistantProduct = assistantProducts.includes(assistantContext)
-    ? assistantContext
-    : view === "issues"
-      ? undefined
-      : assistantProducts[0];
+  const requestedProduct = assistantTaskProducts.find(
+    ({ repositoryUrl }) => repositoryUrl === taskRequest?.repositoryUrl,
+  );
+  const assistantProduct =
+    requestedProduct ??
+    (assistantProducts.includes(assistantContext)
+      ? assistantContext
+      : view === "issues"
+        ? undefined
+        : assistantProducts[0]);
   const kanbanKey = JSON.stringify([account.id, view === "issues" ? product?.repositoryUrl : null]);
   const modalIssue = inlineDetails ? undefined : issue;
 
@@ -916,7 +937,10 @@ function Workspace({
     }
 
     if (screenChanged) workspaceScroll.current.scrollTop = 0;
-    if (screenChanged || next.mode !== issueMode || next.task !== task) setEditing(false);
+    if (screenChanged || next.mode !== issueMode || next.task !== task) {
+      setEditing(false);
+      setTaskRequest(null);
+    }
     setNavigation(next);
   }
 
@@ -941,7 +965,10 @@ function Workspace({
   }
 
   function askAboutTask(name, number) {
-    if (canAsk(name)) setTaskRequest({ projectName: name, issueNumber: number });
+    const source = assistantTaskProducts.find((item) => item.name === name);
+    if (source && taskDialogue.attachTask(source.repositoryUrl, number)) {
+      setTaskRequest({ repositoryUrl: source.repositoryUrl });
+    }
   }
 
   function openSettings(name) {
@@ -1202,17 +1229,12 @@ function Workspace({
           >
             <ManagerChat
               triggerAnchor={chatTriggerAnchor}
-              project={
-                taskProducts.includes(assistantProduct)
-                  ? assistantProduct
-                  : { name: assistantProduct.name, issues: [] }
-              }
-              projects={assistantTaskProducts}
-              canReadTasks={taskProducts.includes(assistantProduct)}
+              productName={assistantProduct.name}
+              conversation={taskDialogue.conversation(assistantProduct.repositoryUrl)}
               chatIcon={<Icon name="chat" />}
               closeIcon={<Icon name="close" />}
               onResize={setChatWidth}
-              taskRequest={taskRequest}
+              taskRequest={requestedProduct ? taskRequest : null}
             />
           </SidebarProvider>
         )}
