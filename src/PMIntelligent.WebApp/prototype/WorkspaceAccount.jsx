@@ -196,22 +196,58 @@ export function KeycloakPreview({
   );
 }
 
-export function EmployeeAccessScreen({ brand, inactive, configuring }) {
+const employeeAccessSteps = [
+  { label: "Вход" },
+  { label: "Назначение роли" },
+  { label: "Рабочее пространство" },
+];
+
+export function EmployeeAccessScreen({
+  brand,
+  themeControl,
+  account,
+  inactive,
+  configuring,
+  onSignOut,
+}) {
+  if (!inactive && !configuring) {
+    return (
+      <main className="sign-in onboarding">
+        <Glass className="content-card onboarding-card">
+          <div className="onboarding-top">
+            {brand}
+            {themeControl}
+          </div>
+          <OnboardingProgress title="Ваш первый вход" steps={employeeAccessSteps} currentStep={1} />
+          <h1>Ожидается назначение роли</h1>
+          <dl className="properties connection-properties">
+            <div>
+              <dt>Ваша почта</dt>
+              <dd>{account.email}</dd>
+            </div>
+          </dl>
+          <p>Попросите администратора PM Intelligent назначить роль для этой почты.</p>
+          <p className="muted connection-note">
+            Рабочее пространство откроется автоматически, когда вам назначат роль и администратор
+            завершит настройку.
+          </p>
+          <div className="actions onboarding-actions">
+            <Button onClick={onSignOut}>Вернуться ко входу</Button>
+          </div>
+        </Glass>
+      </main>
+    );
+  }
+
   return (
     <main className="sign-in">
       <Glass className="sign-in-card">
         <div className="onboarding-top">{brand}</div>
-        <h1>
-          {inactive
-            ? "Учётная запись неактивна"
-            : configuring
-              ? "Сервис настраивается"
-              : "Ожидается назначение роли"}
-        </h1>
+        <h1>{inactive ? "Учётная запись неактивна" : "Сервис настраивается"}</h1>
         <p className="muted">
-          {configuring && !inactive
-            ? "Рабочее пространство откроется после завершения первичной настройки."
-            : "Обратитесь к администратору системы, чтобы получить доступ."}
+          {inactive
+            ? "Обратитесь к администратору системы, чтобы получить доступ."
+            : "Рабочее пространство откроется после завершения первичной настройки."}
         </p>
       </Glass>
     </main>
@@ -224,6 +260,28 @@ const setupSteps = [
   { label: "Роли", title: "Настройте роли" },
   { label: "Запуск", title: "Всё готово к работе" },
 ];
+
+function OnboardingProgress({ title, steps, currentStep }) {
+  return (
+    <div className="onboarding-progress">
+      <p>
+        {title} · Шаг {currentStep + 1} из {steps.length}
+      </p>
+      <Progress value={currentStep} max={steps.length} aria-label="Пройденные этапы" />
+      <ol className="onboarding-steps">
+        {steps.map(({ label }, index) => (
+          <li
+            key={label}
+            aria-current={index === currentStep ? "step" : undefined}
+            data-completed={index < currentStep || undefined}
+          >
+            <span aria-hidden="true">{index < currentStep ? "✓" : index + 1}</span> {label}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
 
 export function Onboarding({
   brand,
@@ -252,27 +310,11 @@ export function Onboarding({
             </Button>
           </div>
         </div>
-        <div className="onboarding-progress">
-          <p>
-            Первичная настройка · Шаг {setupStep + 1} из {setupSteps.length}
-          </p>
-          <Progress
-            value={setupStep}
-            max={setupSteps.length}
-            aria-label="Пройденные этапы настройки"
-          />
-          <ol className="onboarding-steps">
-            {setupSteps.map(({ label }, index) => (
-              <li
-                key={label}
-                aria-current={index === setupStep ? "step" : undefined}
-                data-completed={index < setupStep || undefined}
-              >
-                <span aria-hidden="true">{index < setupStep ? "✓" : index + 1}</span> {label}
-              </li>
-            ))}
-          </ol>
-        </div>
+        <OnboardingProgress
+          title="Первичная настройка"
+          steps={setupSteps}
+          currentStep={setupStep}
+        />
         <h1>{setupSteps[setupStep].title}</h1>
         {setupStep === 0 && (
           <>

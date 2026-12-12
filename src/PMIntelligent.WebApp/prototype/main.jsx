@@ -763,8 +763,11 @@ function App() {
       {account && !needsSetup && !canEnter && (
         <EmployeeAccessScreen
           brand={<WorkspaceBrand />}
+          themeControl={themeControl}
+          account={account}
           inactive={!participation.active}
           configuring={!!participation.role && !data.ready}
+          onSignOut={signOut}
         />
       )}
       {canEnter && (
