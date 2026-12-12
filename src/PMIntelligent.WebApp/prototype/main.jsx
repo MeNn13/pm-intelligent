@@ -26,6 +26,7 @@
 } from "glisse";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { AccessScreenPrototype, readAccessVariant } from "./AccessScreenPrototype.jsx";
 import { Backdrop } from "./Backdrop.jsx";
 import { GitIcon, GitProviderIcon } from "./GitIcon.jsx";
 import { IssueList } from "./IssueList.jsx";
@@ -594,6 +595,7 @@ function writeStorage(key, value) {
 }
 
 function App() {
+  const [accessVariant, setAccessVariant] = useState(readAccessVariant);
   const [mode, setMode] = useState(() => {
     const saved = readStorage("theme");
     return themes.some(({ value }) => value === saved) ? saved : "system";
@@ -720,6 +722,22 @@ function App() {
       ...current,
       connections: { ...current.connections, [service]: integration },
     }));
+  }
+
+  if (accessVariant) {
+    return (
+      <AccessScreenPrototype
+        initialVariant={accessVariant}
+        brand={<WorkspaceBrand />}
+        themeControl={themeControl}
+        onExit={() => {
+          const url = new URL(location.href);
+          url.searchParams.delete("variant");
+          history.replaceState(null, "", url);
+          setAccessVariant(null);
+        }}
+      />
+    );
   }
 
   return (
