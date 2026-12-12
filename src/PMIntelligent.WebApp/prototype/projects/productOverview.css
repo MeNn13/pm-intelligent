@@ -1,0 +1,121 @@
+.product-overview {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.product-tasks-title {
+  margin: 0 0 8px;
+  font-size: 21px;
+}
+
+.product-overview > *,
+.product-git-details > * {
+  min-width: 0;
+}
+
+.product-overview h2 {
+  margin-bottom: 8px;
+}
+
+.product-summary-card,
+.product-git-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.product-summary-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-tint);
+  color: var(--ink);
+  resize: vertical;
+}
+
+.product-overview .product-activity-card {
+  padding: 10px 14px;
+}
+
+.product-activity-card h2 {
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.product-git-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 12px;
+}
+
+.product-git-list li {
+  padding-block: 9px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.product-git-list .git-reference {
+  white-space: normal;
+}
+
+.git-activity {
+  margin: 0;
+  font-size: 10px;
+}
+
+.git-activity-scroll {
+  margin-block: 4px;
+  overflow: auto;
+}
+
+.git-activity-grid {
+  display: grid;
+  grid-template-columns: repeat(53, minmax(7px, 1fr));
+  gap: 2px;
+  min-width: 475px;
+  max-width: 530px;
+}
+
+.git-activity-week {
+  display: grid;
+  grid-template-rows: 12px repeat(7, 7px);
+  gap: 2px;
+}
+
+.git-activity-month {
+  position: relative;
+  z-index: 1;
+  width: max-content;
+  color: var(--muted);
+}
+
+.git-activity-day {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--row-hover);
+}
+
+.git-activity-day[data-level="1"] {
+  background: var(--mint-wash);
+}
+.git-activity-day[data-level="2"] {
+  background: color-mix(in srgb, var(--mint) 32%, var(--mint-wash));
+}
+.git-activity-day[data-level="3"] {
+  background: color-mix(in srgb, var(--mint) 66%, var(--mint-wash));
+}
+.git-activity-day[data-level="4"] {
+  background: var(--mint);
+}
+
+.git-activity-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}

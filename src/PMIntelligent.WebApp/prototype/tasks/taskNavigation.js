@@ -1,4 +1,4 @@
-const defaultFilters = { status: "open", search: "", project: "" };
+const defaultFilters = { status: "open", search: "", project: "", assignee: "" };
 
 export function createNavigation(screen) {
   return {
@@ -18,7 +18,9 @@ export function changeNavigation(state, action) {
       if (
         screen.view === current.view &&
         screen.projectName === current.projectName &&
-        screen.section === current.section
+        screen.section === current.section &&
+        screen.issueNumber === current.issueNumber &&
+        screen.target === current.target
       ) {
         return state;
       }

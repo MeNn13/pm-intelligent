@@ -1,4 +1,4 @@
-﻿export const demoAccounts = [
+export const demoAccounts = [
   { id: "anna", name: "Анна Морозова", email: "anna@example.com" },
   { id: "ilya", name: "Илья Соколов", email: "ilya@example.com" },
   { id: "maria", name: "Мария Ким", email: "maria@example.com" },
@@ -6,7 +6,22 @@
   { id: "elena", name: "Елена Орлова", email: "elena@example.com", active: false },
 ];
 
-export const roadmapWeeks = ["7–13 дек", "14–20 дек", "21–27 дек", "28 дек – 3 янв", "4–10 янв"];
+export const roadmapWeekMs = 7 * 86400000;
+export const roadmapStart = Date.parse("2026-12-07");
+
+export function developmentPeriod(schedule) {
+  if (!schedule) return null;
+  if (Object.hasOwn(schedule, "start")) {
+    return schedule.start && schedule.end ? { start: schedule.start, end: schedule.end } : null;
+  }
+  if (!Number.isInteger(schedule.week)) return null;
+  const start = roadmapStart + schedule.week * roadmapWeekMs;
+  const end = start + 6 * 86400000;
+  return {
+    start: new Date(start).toISOString().slice(0, 10),
+    end: new Date(end).toISOString().slice(0, 10),
+  };
+}
 export const demoToday = "2026-12-12";
 export const stalledDays = 7;
 const cutoff = new Date(demoToday);
@@ -140,6 +155,7 @@ export const products = [
   },
   {
     name: "Gain",
+    dependsOn: ["https://github.com/reporting/report-gateway"],
     tracker: "GitLab",
     repository: "products / gain",
     initials: "G",
@@ -198,6 +214,7 @@ export const products = [
   },
   {
     name: "Unirate",
+    dependsOn: ["https://gitlab.com/products/gain"],
     tracker: "GitHub",
     repository: "products / unirate",
     initials: "U",
@@ -285,6 +302,7 @@ export const products = [
       sourceKey,
       schedule: roadmapPlan[sourceKey],
       gitLinks: gitLinks[sourceKey],
+      business: project.name === "Unirate" && [413, 416, 419, 423].includes(number),
     };
   }),
 }));
@@ -295,11 +313,21 @@ export const gitServices = {
 };
 
 export const statuses = { open: "Открыта", closed: "Закрыта" };
-export const labels = ["InProgres", "backlog", "todo", "totest", "testing", "torelise", "done"];
+export const labels = [
+  "backlog",
+  "todo",
+  "InProgres",
+  "review",
+  "totest",
+  "testing",
+  "torelise",
+  "done",
+];
 export const labelNames = {
   InProgres: "InProgress",
   backlog: "Backlog",
   todo: "ToDo",
+  review: "Review",
   totest: "ToTest",
   testing: "Testing",
   torelise: "ToRelease",
@@ -310,6 +338,7 @@ export const colors = {
   InProgres: "violet",
   backlog: "slate",
   todo: "slate",
+  review: "violet",
   totest: "rose",
   testing: "violet",
   torelise: "mint",
@@ -326,8 +355,10 @@ export function shortDate(value) {
 
 export function refreshProject(project) {
   const fixture = products.find(({ repositoryUrl }) => repositoryUrl === project.repositoryUrl);
-  const existing = new Set(project.issues.map(({ number }) => number));
-  const issues = project.issues.map((issue) => {
+  const deleted = new Set(project.deletedIssueNumbers);
+  const storedIssues = project.issues.filter(({ number }) => !deleted.has(number));
+  const existing = new Set(storedIssues.map(({ number }) => number));
+  const issues = storedIssues.map((issue) => {
     const seed = fixture?.issues.find(({ number }) => number === issue.number);
     const label =
       issue.labels.find((value) => labels.includes(value)) ??
@@ -342,6 +373,11 @@ export function refreshProject(project) {
   });
   return {
     ...project,
-    issues: [...issues, ...(fixture?.issues.filter(({ number }) => !existing.has(number)) ?? [])],
+    dependsOn: project.dependsOn ?? fixture?.dependsOn,
+    issues: [
+      ...issues,
+      ...(fixture?.issues.filter(({ number }) => !existing.has(number) && !deleted.has(number)) ??
+        []),
+    ],
   };
 }

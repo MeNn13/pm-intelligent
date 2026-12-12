@@ -1,4 +1,4 @@
-import { demoToday, gitServices, products as demoProducts } from "./workspace.js";
+import { demoToday, gitServices, products as demoProducts } from "../data/workspace.js";
 
 const inaccessibleDemoRepository = "demo/no-access";
 
@@ -84,6 +84,7 @@ export function createProduct(workspace, draft) {
     initials: name[0].toUpperCase(),
     color: "violet",
     summary: example?.summary,
+    dependsOn: example?.dependsOn,
     repositoryUrl,
     repository: segments.join(" / "),
     tracker,

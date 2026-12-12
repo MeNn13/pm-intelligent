@@ -1,5 +1,7 @@
-import { Button, Checkbox, Combobox, Dialog, Glass, Input, Modal } from "glisse";
 import { useState } from "react";
+import { Dialog, Modal } from "glisse";
+import { Panel } from "../layout/Panel.jsx";
+import { Button, Checkbox, Combobox, Input } from "../action/index.js";
 import { permissions, roleMembers } from "./participation.js";
 
 function PermissionScope({ permission, products, value, onChange }) {
@@ -203,7 +205,7 @@ function RoleDeletion({ role, workspace, onAction, onClose }) {
 function EmployeeRow({ employee, roles, onAssign }) {
   const { id, name, email, active, roleId } = employee;
   return (
-    <li className="participation-row">
+    <li className="participation-row" tabIndex={-1} data-search-target={`employee:${id}`}>
       <div>
         <strong>{name}</strong>
         <p className="muted">
@@ -244,7 +246,7 @@ export function ParticipationSettings({ workspace, onAction }) {
 
   return (
     <div className="participation-settings">
-      <Glass className="content-card participation-card">
+      <Panel className="content-card participation-card">
         <h2>
           Ожидают назначения роли <span className="muted">({queue.length})</span>
         </h2>
@@ -262,8 +264,8 @@ export function ParticipationSettings({ workspace, onAction }) {
         ) : (
           <p className="muted">Сотрудников без роли пока нет.</p>
         )}
-      </Glass>
-      <Glass className="content-card participation-card">
+      </Panel>
+      <Panel className="content-card participation-card">
         <div className="participation-heading">
           <h2>Роли</h2>
           <Button size="sm" variant="filled" onClick={() => setEditor({ role: undefined })}>
@@ -276,7 +278,12 @@ export function ParticipationSettings({ workspace, onAction }) {
         {roles.length ? (
           <ul className="participation-list">
             {roles.map((role) => (
-              <li key={role.id} className="participation-row">
+              <li
+                key={role.id}
+                className="participation-row"
+                tabIndex={-1}
+                data-search-target={`role:${role.id}`}
+              >
                 <div>
                   <strong>{role.name}</strong>
                   <p className="muted">
@@ -306,9 +313,9 @@ export function ParticipationSettings({ workspace, onAction }) {
         ) : (
           <p className="muted">Роли ещё не созданы.</p>
         )}
-      </Glass>
+      </Panel>
       {!!otherEmployees.length && (
-        <Glass className="content-card participation-card">
+        <Panel className="content-card participation-card">
           <h2>Остальные сотрудники</h2>
           <ul className="participation-list">
             {otherEmployees.map((employee) => (
@@ -320,7 +327,7 @@ export function ParticipationSettings({ workspace, onAction }) {
               />
             ))}
           </ul>
-        </Glass>
+        </Panel>
       )}
       <output>{status}</output>
       {editor && (

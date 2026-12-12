@@ -1,6 +1,6 @@
 // Throwaway prototype: can a new employee take a useful next step while waiting for a role?
 import { Button, Glass, Modal } from "glisse";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "./access-screen-prototype.css";
 
 const names = { A: "Запрос доступа", B: "План первого входа" };
@@ -39,9 +39,7 @@ function VariantA({ onExit }) {
         </Button>
         <Button onClick={onExit}>Вернуться ко входу</Button>
       </div>
-      <p className="muted" role="status">
-        {copyStatus}
-      </p>
+      <output className="muted">{copyStatus}</output>
     </>
   );
 }
@@ -91,13 +89,13 @@ function VariantB({ onExit }) {
 export function AccessScreenPrototype({ initialVariant, brand, themeControl, onExit }) {
   const [variant, setVariant] = useState(initialVariant);
 
-  function cycle() {
+  const cycle = useCallback(() => {
     const next = variant === "A" ? "B" : "A";
     const url = new URL(location.href);
     url.searchParams.set("variant", next);
     history.replaceState(null, "", url);
     setVariant(next);
-  }
+  }, [variant]);
 
   useEffect(() => {
     function onKeyDown(event) {
@@ -109,7 +107,7 @@ export function AccessScreenPrototype({ initialVariant, brand, themeControl, onE
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [variant]);
+  }, [cycle]);
 
   return (
     <main className="sign-in access-prototype">

@@ -1,11 +1,13 @@
-﻿import { Combobox, Glass, SearchField, SegmentedControl, TabBar } from "glisse";
-import { GitIcon } from "./GitIcon.jsx";
+import { Panel } from "../layout/Panel.jsx";
+import { Combobox, SearchField, TabBar } from "../action/index.js";
+import { GitIcon } from "../layout/GitIcon.jsx";
 import { Kanban } from "./Kanban.jsx";
-import { Avatar, Tags, TaskMenu } from "./TaskControls.jsx";
-import { labelNames, statuses } from "./workspace.js";
+import { Tags, Avatar, TaskMenu } from "./TaskControls.jsx";
+import { statuses, labelNames } from "../data/workspace.js";
 
 export function IssueList({
   projects,
+  showTitle,
   allProjects,
   filter,
   setFilter,
@@ -13,18 +15,31 @@ export function IssueList({
   setSearch,
   projectFilter,
   setProjectFilter,
+  assigneeFilter,
+  setAssigneeFilter,
   selected,
   onSelect,
   searchRef,
   mode,
   onModeChange,
   onAsk,
+  canMoveTask,
   kanbanLayout,
   onKanbanLayoutChange,
 }) {
+  const assignees = [
+    ...new Set(projects.flatMap((product) => product.issues.flatMap((issue) => issue.assignees))),
+  ].sort((a, b) => a.localeCompare(b, "ru"));
   const entries = projects
     .filter((product) => !projectFilter || product.name === projectFilter)
-    .flatMap((product) => product.issues.map((issue) => ({ product, issue })));
+    .flatMap((product) => product.issues.map((issue) => ({ product, issue })))
+    .filter(
+      ({ issue }) =>
+        !assigneeFilter ||
+        (assigneeFilter === "unassigned"
+          ? !issue.assignees.length
+          : issue.assignees.includes(assigneeFilter)),
+    );
   const counts = {
     all: entries.length,
     open: entries.filter(({ issue }) => issue.state === "open").length,
@@ -39,7 +54,8 @@ export function IssueList({
   });
   return (
     <section aria-label="Задачи">
-      <Glass variant="clear" className="list-pane">
+      {showTitle && <h2 className="product-tasks-title">Задачи</h2>}
+      <Panel className="list-pane">
         <div className="filters">
           <TabBar
             aria-label="Состояние задач"
@@ -73,6 +89,18 @@ export function IssueList({
               ]}
             />
           )}
+          <Combobox
+            aria-label="Фильтр по исполнителю"
+            className="issue-project-filter"
+            readOnly
+            value={assigneeFilter}
+            onValueChange={(value) => setAssigneeFilter(value ?? "")}
+            items={[
+              { value: "", label: "Все исполнители" },
+              { value: "unassigned", label: "Без исполнителя" },
+              ...assignees.map((value) => ({ value })),
+            ]}
+          />
           <SearchField
             ref={searchRef}
             className="issue-search"
@@ -81,7 +109,7 @@ export function IssueList({
             value={search}
             onValueChange={setSearch}
           />
-          <SegmentedControl
+          <TabBar
             aria-label="Режим просмотра задач"
             className="issue-layout"
             value={mode}
@@ -95,8 +123,10 @@ export function IssueList({
         {mode === "board" && (
           <Kanban
             entries={matching}
+            filter={filter}
             onOpen={onSelect}
             onAsk={onAsk}
+            canMoveTask={canMoveTask}
             layout={kanbanLayout}
             onLayoutChange={onKanbanLayoutChange}
           />
@@ -149,7 +179,7 @@ export function IssueList({
               {entries.length > 0 && <p>Попробуйте другой запрос или выберите другое состояние.</p>}
             </div>
           ))}
-      </Glass>
+      </Panel>
     </section>
   );
 }
